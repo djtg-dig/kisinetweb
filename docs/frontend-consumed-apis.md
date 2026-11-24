@@ -154,7 +154,7 @@ Endpoints consommés:
 | Statistiques IA | `GET /api/admin/ai/statistics/` | Oui, admin `is_staff` |
 | Alertes IA | `GET /api/admin/ai/alerts/` | Oui, admin `is_staff` |
 | Logs IA | `GET /api/admin/ai/logs/?search=...&level=...&date=...&error_id=...&event=...&page=...&page_size=...` | Oui, admin `is_staff` |
-| Action retrait parrainage admin | `POST /api/admin/referral-withdrawals/{reference}/{action}/` | Oui, admin `is_staff` |
+| Action retrait parrainage admin | `POST /api/admin/referral-withdrawals/{reference}/{action}/` | Oui, admin `is_staff`; actions `processing`, `paid`, `reject` et `maishapay` |
 
 Le frontend utilise des clés de stockage séparées pour les tokens admin. La
 protection réelle reste côté backend: chaque endpoint admin vérifie que
@@ -310,13 +310,28 @@ affichées dans un toast automatique sans jamais afficher de donnée technique b
 
 La page `/admin/payments` consomme `GET /api/admin/referral-withdrawals/` pour
 la liste paginée et `GET /api/admin/referral-withdrawals/summary/` pour les
-indicateurs par devise. Elle permet à un administrateur `is_staff` de passer une
-demande en traitement, de confirmer un paiement manuel avec une référence de
-transfert obligatoire, ou de la rejeter avec un motif obligatoire. Lors de la
-confirmation, `transfer_date`, `payment_method` et `administrative_note` sont
-des métadonnées facultatives envoyées dans `provider_metadata` seulement si
-elles sont renseignées; aucun transfert automatique ni secret de paiement n'est
-manipulé par le frontend.
+indicateurs par devise. Pour chaque retrait, elle utilise aussi les champs de
+suivi `payout_mode`, `payout_status`, `payout_operation_reference`,
+`payout_submitted_at` et `payout_last_error_code`, en plus des champs financiers
+et de destination déjà documentés. Le numéro de destination est systématiquement
+masqué dans l'interface.
+
+Un administrateur `is_staff` peut conserver le circuit manuel : passer une
+demande en traitement, confirmer le paiement manuel avec une référence de
+transfert obligatoire, ou la rejeter avec un motif obligatoire. Lors de la
+confirmation manuelle, `transfer_date`, `payment_method` et
+`administrative_note` sont des métadonnées facultatives envoyées dans
+`provider_metadata` seulement si elles sont renseignées.
+
+La même page peut appeler `POST /api/admin/referral-withdrawals/{reference}/maishapay/` avec un corps JSON vide,
+après confirmation explicite de l'administrateur. Cet appel ne contacte jamais
+MaishaPay depuis le navigateur : il demande seulement au backend de prévalider
+et de créer l'opération B2C persistante. Une erreur de configuration ou une
+intégration désactivée laisse la demande disponible pour le circuit manuel.
+Les états `NOT_STARTED`, `SUBMITTING`, `PENDING` et `UNKNOWN` ne sont jamais
+affichés comme payés et bloquent dans l'interface les actions manuelles `paid`
+et `reject`, conformément au backend. Aucun secret ou identifiant MaishaPay
+n'est présent dans le frontend.
 
 ## Pharmacies
 

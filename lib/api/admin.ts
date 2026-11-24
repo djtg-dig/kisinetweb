@@ -216,6 +216,11 @@ export type AdminReferralWithdrawal = {
   transfer_date: string;
   transfer_payment_method: string;
   administrative_note: string;
+  payout_mode: string;
+  payout_status: string;
+  payout_operation_reference: string;
+  payout_submitted_at: string | null;
+  payout_last_error_code: string;
   amount: string;
   fee_rate: string;
   fee_amount: string;
@@ -874,7 +879,7 @@ export async function getAdminReferralWithdrawalSummary(): Promise<AdminReferral
 
 export async function transitionAdminReferralWithdrawal(
   reference: string,
-  action: "processing" | "paid" | "reject",
+  action: "processing" | "maishapay" | "paid" | "reject",
   payload: {
     provider_reference?: string;
     reason?: string;

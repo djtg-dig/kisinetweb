@@ -87,3 +87,25 @@ test("ne déclenche aucun transfert et peut confirmer sans métadonnées faculta
 
   assert.deepEqual(sent, { provider_reference: "MOMO-124" });
 });
+
+test("demande la création d'une opération MaishaPay au backend sans appeler le fournisseur", async () => {
+  installCsrfCookie();
+  let url = "";
+  let sent: Record<string, unknown> | undefined;
+  setApiFetchImpl(async (input, init) => {
+    url = String(input);
+    sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return Response.json({
+      reference: "WD125",
+      status: "PROCESSING",
+      payout_mode: "AUTOMATIC",
+      payout_status: "NOT_STARTED",
+      payout_operation_reference: "MPO123",
+    });
+  });
+
+  await transitionAdminReferralWithdrawal("WD125", "maishapay");
+
+  assert.match(url, /\/api\/admin\/referral-withdrawals\/WD125\/maishapay\/$/);
+  assert.deepEqual(sent, {});
+});
