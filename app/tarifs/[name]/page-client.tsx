@@ -20,6 +20,7 @@ import {
   type PharmacyPlan,
   type PharmacyPlanDuration,
   type PharmacySummary,
+  type PayInProviderCode,
 } from "@/lib/api";
 import { carriAccountLoginUrl } from "@/lib/carri-account";
 import { getSubscriptionPurchaseError } from "@/lib/subscription-policy";
@@ -60,6 +61,12 @@ export default function PlanDetailPage() {
   const [pharmacyErrorMessage, setPharmacyErrorMessage] = useState("");
   const [paymentState, setPaymentState] = useState<PaymentState>("idle");
   const [paymentMessage, setPaymentMessage] = useState("");
+  const maishaPaySandboxEnabled = process.env.NEXT_PUBLIC_MAISHAPAY_PAYIN_SANDBOX_ENABLED === "true" && process.env.NODE_ENV !== "production";
+  const [providerCode, setProviderCode] = useState<PayInProviderCode>("OPTGATEWAY");
+  const [maishaPayChannel, setMaishaPayChannel] = useState<"MOBILEMONEY" | "CARD">("MOBILEMONEY");
+  const [maishaPayPhone, setMaishaPayPhone] = useState("");
+  const [maishaPayOperator, setMaishaPayOperator] = useState("AIRTEL");
+  const [maishaPayCardProvider, setMaishaPayCardProvider] = useState<"VISA" | "MASTERCARD" | "AMERICAN EXPRESS">("VISA");
   const [toastMessage, setToastMessage] = useState("");
   const { authenticated, loading: sessionLoading } = useSession();
 
@@ -295,7 +302,19 @@ export default function PlanDetailPage() {
         planId: plan.id,
         durationMonths: selectedCommitment.months,
         currency: plan.currency || "USD",
+        providerCode,
+        maishaPay: providerCode === "MAISHAPAY" ? {
+          paymentChannel: maishaPayChannel,
+          phoneNumber: maishaPayPhone,
+          operator: maishaPayChannel === "MOBILEMONEY" ? maishaPayOperator : undefined,
+          cardProvider: maishaPayChannel === "CARD" ? maishaPayCardProvider : undefined,
+        } : undefined,
       });
+      if (checkout.providerCode === "MAISHAPAY" && checkout.paymentStatus === "PENDING" && !checkout.checkoutUrl) {
+        setPaymentState("paying");
+        setPaymentMessage("La demande Mobile Money est en attente. Confirmez-la sur votre téléphone : Kisinet n’activera l’abonnement qu’après rapprochement serveur.");
+        return;
+      }
       setPaymentState("opening");
       setPaymentMessage("Redirection vers le paiement sécurisé...");
       window.location.assign(checkout.checkoutUrl);
@@ -341,6 +360,8 @@ export default function PlanDetailPage() {
             )}
 
             {state === "ready" && plan && step === "confirmation" && (
+              <>
+              {maishaPaySandboxEnabled && <section className="mb-5 rounded-lg border border-app-border bg-app-card p-5"><p className="text-sm font-semibold text-app-text">Fournisseur de test</p><div className="mt-3 flex flex-wrap gap-3"><label><input type="radio" checked={providerCode === "OPTGATEWAY"} onChange={() => setProviderCode("OPTGATEWAY")} /> OPTGateway</label><label><input type="radio" checked={providerCode === "MAISHAPAY"} onChange={() => setProviderCode("MAISHAPAY")} /> MaishaPay Sandbox</label></div>{providerCode === "MAISHAPAY" && <div className="mt-4 grid gap-3 sm:grid-cols-2"><select value={maishaPayChannel} onChange={(event) => setMaishaPayChannel(event.target.value as "MOBILEMONEY" | "CARD")}><option value="MOBILEMONEY">Mobile Money</option><option value="CARD">Carte bancaire</option></select><input value={maishaPayPhone} onChange={(event) => setMaishaPayPhone(event.target.value)} placeholder="Numéro international" />{maishaPayChannel === "MOBILEMONEY" ? <select value={maishaPayOperator} onChange={(event) => setMaishaPayOperator(event.target.value)}><option value="AIRTEL">Airtel Money</option><option value="ORANGE">Orange Money</option><option value="MPESA">M-Pesa</option></select> : <select value={maishaPayCardProvider} onChange={(event) => setMaishaPayCardProvider(event.target.value as "VISA" | "MASTERCARD" | "AMERICAN EXPRESS")}><option value="VISA">Visa</option><option value="MASTERCARD">Mastercard</option><option value="AMERICAN EXPRESS">American Express</option></select>}</div>}</section>}
               <SubscriptionConfirmation
                 currency={plan.currency}
                 disabled={!canConfirm || isPaymentBusy || paymentState === "validated"}
@@ -361,6 +382,7 @@ export default function PlanDetailPage() {
                 onBack={backToSelection}
                 onConfirm={handleStartPayment}
               />
+              </>
             )}
 
             {state === "ready" && plan && step === "selection" && (

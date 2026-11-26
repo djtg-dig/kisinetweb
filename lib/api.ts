@@ -1193,8 +1193,19 @@ export type PharmacySubscriptionStatus = {
 
 export type AgregateurSubscriptionCheckout = {
   checkoutUrl: string;
+  providerCode: "OPTGATEWAY" | "MAISHAPAY";
+  providerTransactionReference: string;
+  paymentStatus: string;
   payment: PharmacySubscriptionPayment;
   subscription?: unknown;
+};
+
+export type PayInProviderCode = "OPTGATEWAY" | "MAISHAPAY";
+export type MaishaPayPayInDetails = {
+  paymentChannel: "MOBILEMONEY" | "CARD";
+  phoneNumber: string;
+  operator?: string;
+  cardProvider?: "VISA" | "MASTERCARD" | "AMERICAN EXPRESS";
 };
 
 export function getSafeOPTGatewayCheckoutUrl(value: string): string {
@@ -1207,6 +1218,22 @@ export function getSafeOPTGatewayCheckoutUrl(value: string): string {
   } catch {
     throw new Error("URL de paiement OPTGateway invalide.");
   }
+}
+
+export function getSafeMaishaPayPaymentPage(value: string): string {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.hostname !== "marchand.maishapay.online" || url.username || url.password) {
+      throw new Error("URL de paiement MaishaPay inattendue.");
+    }
+    return url.toString();
+  } catch {
+    throw new Error("URL de paiement MaishaPay invalide.");
+  }
+}
+
+export function getSafePayInCheckoutUrl(providerCode: PayInProviderCode, value: string): string {
+  return providerCode === "MAISHAPAY" ? getSafeMaishaPayPaymentPage(value) : getSafeOPTGatewayCheckoutUrl(value);
 }
 
 export type UserLicensePlan = { code: string; name: string; price: string; currency: string; maxPharmacies: number | null; isUnlimited: boolean };
@@ -1250,16 +1277,23 @@ export async function getUserLicensePurchases(): Promise<UserLicensePurchase[]> 
   return rows.map(getRecord).filter((row): row is UnknownRecord => row !== null).map(normalizeUserLicensePurchase);
 }
 
-export async function createOPTGatewayUserLicensePurchase(planCode: string, idempotencyKey: string): Promise<UserLicensePurchase> {
+export async function createUserLicensePurchase(planCode: string, idempotencyKey: string, providerCode: PayInProviderCode = "OPTGATEWAY", maishaPay?: MaishaPayPayInDetails): Promise<UserLicensePurchase> {
   const data = await postJson<UnknownRecord>("/api/paiements/user-license-purchases/", "Impossible d'initialiser l'achat de licence.", {
-    plan_code: planCode, country: "CD", idempotency_key: idempotencyKey,
+    plan_code: planCode, country: "CD", idempotency_key: idempotencyKey, provider_code: providerCode,
+    ...(providerCode === "MAISHAPAY" && maishaPay ? {
+      payment_channel: maishaPay.paymentChannel, phone_number: maishaPay.phoneNumber,
+      operator: maishaPay.operator, card_provider: maishaPay.cardProvider,
+    } : {}),
   });
   const purchase = normalizeUserLicensePurchase(data);
-  if (!purchase.checkoutUrl) {
+  if (providerCode === "OPTGATEWAY" && !purchase.checkoutUrl) {
     throw new Error("Le checkout OPTGateway n'a pas été fourni par le backend.");
   }
   return purchase;
 }
+
+export const createOPTGatewayUserLicensePurchase = (planCode: string, idempotencyKey: string) =>
+  createUserLicensePurchase(planCode, idempotencyKey, "OPTGATEWAY");
 
 /**
  * Champs seat-based ajoutes sur l'abonnement par le backend.
@@ -1455,6 +1489,8 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
   currency: string;
   /** Identifiant numerique du plan, quand il est connu. */
   planId?: number;
+  providerCode?: PayInProviderCode;
+  maishaPay?: MaishaPayPayInDetails;
 }): Promise<AgregateurSubscriptionCheckout> {
   const pharmacyReference = payload.pharmacyReference.trim();
   if (!pharmacyReference) {
@@ -1474,7 +1510,15 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
     plan_code: payload.planCode,
     duration_months: payload.durationMonths,
     currency: payload.currency,
+    provider_code: payload.providerCode || "OPTGATEWAY",
   };
+
+  if (payload.providerCode === "MAISHAPAY" && payload.maishaPay) {
+    body.payment_channel = payload.maishaPay.paymentChannel;
+    body.phone_number = payload.maishaPay.phoneNumber;
+    body.operator = payload.maishaPay.operator;
+    body.card_provider = payload.maishaPay.cardProvider;
+  }
 
   if (Number.isFinite(payload.planId) && Number(payload.planId) > 0) {
     body.plan_id = Number(payload.planId);
@@ -1487,9 +1531,12 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
   );
 
   const payment = normalizeSubscriptionPayment((data.payment || {}) as UnknownRecord);
-  const checkoutUrl = getSafeOPTGatewayCheckoutUrl(String(data.checkout_url || ""));
+  const providerCode = String(data.provider_code || payload.providerCode || "OPTGATEWAY") as PayInProviderCode;
+  const checkoutUrl = String(data.checkout_url || "").trim()
+    ? getSafePayInCheckoutUrl(providerCode, String(data.checkout_url || ""))
+    : "";
 
-  if (!checkoutUrl) {
+  if (providerCode === "OPTGATEWAY" && !checkoutUrl) {
     throw new Error(
       "Le serveur n'a pas renvoyé d'URL de paiement. Réessayez dans quelques instants.",
     );
@@ -1497,6 +1544,9 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
 
   return {
     checkoutUrl,
+    providerCode,
+    providerTransactionReference: String(data.provider_transaction_reference || ""),
+    paymentStatus: String(data.payment_status || "PENDING"),
     payment,
     subscription: data.subscription,
   };
