@@ -1642,12 +1642,16 @@ Endpoints consommés:
 | Confirmation de la demande | `POST /api/paiements/referral-withdrawals/confirm-quote/` |
 | Détail retrait | `GET /api/paiements/referral-withdrawals/{reference}/` |
 
-La page `/app/settings` utilise les comptes de paiement de l'utilisateur,
-partagés avec les autres usages Mobile Money : aucun second système de comptes
-ou de coordonnées de retrait n'est créé. Le contrat de compte ne porte ni pays
-ni devise ; ces deux valeurs sont choisies pour établir le devis de retrait.
+Les pages `/app/settings` et `/app/referrals` utilisent les comptes de paiement
+de l'utilisateur, partagés avec les autres usages Mobile Money : aucun second
+système de comptes ou de coordonnées de retrait n'est créé. Dans le dialogue de
+retrait, `/app/referrals` permet de créer le compte lorsque la liste ne contient
+aucun compte Mobile Money actif, puis relit la liste et sélectionne le compte
+créé s'il est actif. Le contrat de compte ne porte ni pays ni devise ; ces deux
+valeurs sont choisies pour établir le devis de retrait.
 
-Payload envoyé depuis `/app/settings` pour créer un compte Mobile Money :
+Payload envoyé depuis `/app/settings` ou le dialogue de retrait `/app/referrals`
+pour créer un compte Mobile Money :
 
 ```json
 {
@@ -1658,9 +1662,11 @@ Payload envoyé depuis `/app/settings` pour créer un compte Mobile Money :
 }
 ```
 
-Le retrait suit deux étapes sans appel à un agrégateur : le frontend demande un
-devis, affiche ses frais et son montant net, puis confirme ce devis signé. Le
-backend réserve alors le montant débité et Carri Business traite la demande.
+Le retrait suit deux étapes sans appel à un agrégateur depuis le navigateur : le
+frontend demande un devis, affiche ses frais et son montant net, puis confirme
+ce devis signé. Le backend réserve alors le montant débité. Selon sa politique
+serveur, il laisse la demande en traitement manuel (`REQUESTED`) ou crée une
+opération B2C durable (`PROCESSING`); le navigateur n'appelle jamais MaishaPay.
 
 Payload de devis :
 
@@ -1693,15 +1699,15 @@ statuts traduits suivants :
 | Statut backend | Libellé UI | Signification |
 | -------------- | ---------- | ------------- |
 | `REQUESTED` | En attente | Demande enregistrée, montant réservé. |
-| `PROCESSING` | En cours de traitement | Demande prise en charge par Carri Business. |
+| `PROCESSING` | En cours de traitement | Opération de retrait en cours, en attente de confirmation backend. |
 | `PAID` | Payé | Transfert confirmé. |
 | `REJECTED` ou `FAILED` | Rejeté | Demande refusée ou non aboutie ; le backend gère la restitution. |
 | `CANCELLED` | Annulé | Annulation. |
 
 Le bouton principal est « Demander un retrait ». Après confirmation, le message
-est « Votre demande de retrait a été enregistrée. Le montant correspondant est
-réservé jusqu'à son traitement. » ; aucun paiement n'est présenté comme effectué
-à ce stade.
+indique soit l'enregistrement de la demande, soit « Retrait en cours de
+traitement » quand le backend retourne `PROCESSING`. Aucun paiement n'est
+présenté comme effectué avant le statut `PAID` confirmé par le backend.
 
 La page affiche également, pour chaque devise du wallet, les champs
 de configuration renvoyés par `GET /api/paiements/referral-wallets/{currency}/summary/` :

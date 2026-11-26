@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   confirmReferralWithdrawalQuote,
+  createUserPaymentAccount,
+  getMobileMoneyProviders,
   getReferralWithdrawalQuote,
   getUserPaymentAccounts,
 } from "./user-payment-accounts";
@@ -78,6 +80,67 @@ test("préserve le compte actif par défaut retourné par l'API", async () => {
   assert.deepEqual(accounts.map((account) => ({ id: account.id, isDefault: account.isDefault, isActive: account.isActive })), [
     { id: 42, isDefault: true, isActive: true },
   ]);
+});
+
+test("charge les opérateurs Mobile Money depuis le backend", async () => {
+  setApiFetchImpl(async (input) => {
+    assert.match(String(input), /payment\/mobile-money\/providers\/$/);
+    return Response.json([{ id: 4, code: "MPESA", name: "M-Pesa", logo: "" }]);
+  });
+
+  const providers = await getMobileMoneyProviders();
+
+  assert.deepEqual(providers, [{ id: 4, code: "MPESA", name: "M-Pesa", logo: "" }]);
+});
+
+test("crée un compte Mobile Money avec le contrat partagé par les retraits", async () => {
+  installCsrfCookie();
+  let sent: Record<string, unknown> | undefined;
+  setApiFetchImpl(async (input, init) => {
+    assert.match(String(input), /user-payment-accounts\/$/);
+    assert.equal(init?.method, "POST");
+    sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return Response.json({
+      id: 43,
+      mobile_money_provider: 4,
+      bank_provider: null,
+      account_identifier_masked: "******5678",
+      account_name: "Amina",
+      is_default: true,
+      is_verified: false,
+      is_active: true,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    }, { status: 201 });
+  });
+
+  const account = await createUserPaymentAccount({
+    mobileMoneyProvider: 4,
+    accountIdentifier: "+243900000000",
+    accountName: "Amina",
+    isDefault: true,
+  });
+
+  assert.deepEqual(sent, {
+    mobile_money_provider: 4,
+    account_identifier: "+243900000000",
+    account_name: "Amina",
+    is_default: true,
+  });
+  assert.deepEqual(
+    { id: account.id, isActive: account.isActive, isDefault: account.isDefault },
+    { id: 43, isActive: true, isDefault: true },
+  );
+});
+
+test("conserve l'erreur de création du backend pour permettre une nouvelle tentative", async () => {
+  installCsrfCookie();
+  setApiFetchImpl(async () => Response.json({ account_identifier: ["Numéro Mobile Money invalide."] }, { status: 400 }));
+
+  await assert.rejects(
+    createUserPaymentAccount({ mobileMoneyProvider: 4, accountIdentifier: "invalide" }),
+    /Numéro Mobile Money invalide/,
+  );
 });
 
 test("signale une session expirée sans la confondre avec une liste vide", async () => {

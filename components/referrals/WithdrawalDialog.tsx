@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { LinkButton } from "@/components/ui/link-button";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,13 @@ export function withdrawalStatusLabel(status: string): string {
   return REFERRAL_WITHDRAWAL_STATUS_LABELS[status] || status;
 }
 
+export type CreatePaymentAccountInput = {
+  mobileMoneyProvider: number;
+  accountIdentifier: string;
+  accountName?: string;
+  isDefault?: boolean;
+};
+
 type WithdrawalDialogProps = {
   open: boolean;
   onClose: () => void;
@@ -36,6 +43,7 @@ type WithdrawalDialogProps = {
   accountsState: "loading" | "ready" | "error";
   accountsError: string;
   onRetryAccounts: () => void;
+  onCreateAccount: (input: CreatePaymentAccountInput) => Promise<UserPaymentAccount>;
   onConfirm: (input: { quoteToken: string; userPaymentAccountId: number }) => void;
   isSubmitting: boolean;
   message?: string;
@@ -50,14 +58,12 @@ export function WithdrawalDialog({
   accountsState,
   accountsError,
   onRetryAccounts,
+  onCreateAccount,
   onConfirm,
   isSubmitting,
   message,
 }: WithdrawalDialogProps) {
-  const activeAccounts = useMemo(
-    () => accounts.filter((account) => account.isActive && account.mobileMoneyProvider !== null),
-    [accounts],
-  );
+  const activeAccounts = useMemo(() => getActivePaymentAccounts(accounts), [accounts]);
   const [amount, setAmount] = useState("");
   const [country, setCountry] = useState("CD");
   const [accountId, setAccountId] = useState<number | null>(null);
@@ -65,17 +71,31 @@ export function WithdrawalDialog({
   const [quoteError, setQuoteError] = useState("");
   const [isQuoting, setIsQuoting] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [isAddingAccount, setIsAddingAccount] = useState(false);
+  const [isCreatingAccount, setIsCreatingAccount] = useState(false);
+  const [accountMessage, setAccountMessage] = useState("");
+  const wasOpen = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
-    const defaultAccount = activeAccounts.find((account) => account.isDefault) || activeAccounts[0];
+    if (!open) {
+      wasOpen.current = false;
+      return;
+    }
+    if (wasOpen.current) return;
+    wasOpen.current = true;
     setAmount("");
     setCountry("CD");
-    setAccountId(defaultAccount?.id || null);
     setQuote(null);
     setQuoteError("");
     setTouched(false);
-  }, [open, activeAccounts]);
+    setIsAddingAccount(false);
+    setAccountMessage("");
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setAccountId((currentId) => getPreferredPaymentAccountId(activeAccounts, currentId));
+  }, [activeAccounts, open]);
 
   if (!wallet) return null;
 
@@ -114,10 +134,27 @@ export function WithdrawalDialog({
     }
   }
 
+  async function handleCreateAccount(input: CreatePaymentAccountInput) {
+    setAccountMessage("");
+    setIsCreatingAccount(true);
+    try {
+      const account = await onCreateAccount(input);
+      setIsAddingAccount(false);
+      if (account.isActive && account.mobileMoneyProvider !== null) {
+        setAccountId(account.id);
+        setAccountMessage("Compte Mobile Money enregistré et sélectionné.");
+      } else {
+        setAccountMessage("Compte Mobile Money enregistré. Il doit être actif avant de pouvoir recevoir un retrait.");
+      }
+    } finally {
+      setIsCreatingAccount(false);
+    }
+  }
+
   const provider = providers.find((item) => item.id === selectedAccount?.mobileMoneyProvider);
 
   return (
-    <Modal open={open} title={quote ? "Confirmer ma demande" : "Demander un retrait"} onClose={onClose} saving={isSubmitting || isQuoting}>
+    <Modal open={open} title={quote ? "Confirmer ma demande" : "Demander un retrait"} onClose={onClose} saving={isSubmitting || isQuoting || isCreatingAccount}>
       {quote ? (
         <section className="space-y-5">
           <p className="text-sm leading-6 text-app-muted">Votre demande sera transmise à Carri Business pour traitement. Vous serez informé lorsque le transfert sera effectué.</p>
@@ -130,8 +167,14 @@ export function WithdrawalDialog({
             </Button>
           </div>
         </section>
+      ) : isAddingAccount ? (
+        <AccountCreationForm
+          providers={providers}
+          onCancel={() => setIsAddingAccount(false)}
+          onCreate={handleCreateAccount}
+        />
       ) : (
-        <form onSubmit={handleQuote} className="space-y-4">
+        <form onSubmit={handleQuote} className="max-h-[calc(100vh-9rem)] space-y-4 overflow-y-auto pr-1">
           <section className="rounded-md border border-app-border bg-app-surface p-3 text-sm">
             <dl className="grid grid-cols-2 gap-3 text-app-text">
               <SummaryItem label="Solde disponible" value={formatAmount(wallet.available_balance, wallet.currency)} />
@@ -153,9 +196,12 @@ export function WithdrawalDialog({
             </section>
           ) : !activeAccounts.length ? (
             <section className="rounded-md border border-primary-200 bg-primary-50 p-4 text-sm leading-6 text-app-text">
-              <p className="font-semibold">Aucun compte Mobile Money actif</p>
-              <p className="mt-1 text-app-muted">Enregistrez un compte avant de demander le retrait de vos commissions.</p>
-              <LinkButton href="/app/settings#withdrawal-accounts" className="mt-3" variant="secondary">Gérer mes comptes de retrait</LinkButton>
+              <p className="font-semibold">Aucun compte Mobile Money enregistré</p>
+              <p className="mt-1 text-app-muted">Ajoutez un compte Mobile Money pour recevoir vos commissions de parrainage.</p>
+              <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                <Button type="button" onClick={() => setIsAddingAccount(true)}>Ajouter un compte Mobile Money</Button>
+                <LinkButton href="/app/settings#withdrawal-accounts" variant="secondary">Gérer mes comptes de retrait</LinkButton>
+              </div>
             </section>
           ) : (
             <>
@@ -184,6 +230,7 @@ export function WithdrawalDialog({
           )}
 
           {quoteError && <Alert message={quoteError} />}
+          {accountMessage && <p role="status" className="rounded-md border border-app-border bg-app-surface px-3 py-2 text-sm text-app-muted">{accountMessage}</p>}
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
             <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
             <Button type="submit" disabled={!canRequestQuote || isSubmitting} aria-describedby={quoteBlockReason ? "withdrawal-quote-block-reason" : undefined}>{isQuoting ? "Calcul des frais..." : "Voir le récapitulatif"}</Button>
@@ -216,6 +263,104 @@ export function getQuoteBlockReason({
 
 export function isWithdrawalAmountValid(amount: number, minimum: number, maximum: number): boolean {
   return Number.isFinite(amount) && amount >= minimum && amount <= maximum;
+}
+
+export function getActivePaymentAccounts(accounts: UserPaymentAccount[]): UserPaymentAccount[] {
+  return accounts.filter((account) => account.isActive && account.mobileMoneyProvider !== null);
+}
+
+export function getPreferredPaymentAccountId(
+  accounts: UserPaymentAccount[],
+  currentId: number | null,
+): number | null {
+  if (currentId !== null && accounts.some((account) => account.id === currentId)) {
+    return currentId;
+  }
+  return accounts.find((account) => account.isDefault)?.id || accounts[0]?.id || null;
+}
+
+function AccountCreationForm({
+  providers,
+  onCancel,
+  onCreate,
+}: {
+  providers: MobileMoneyProvider[];
+  onCancel: () => void;
+  onCreate: (input: CreatePaymentAccountInput) => Promise<void>;
+}) {
+  const [providerId, setProviderId] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [isDefault, setIsDefault] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!providerId && providers[0]) {
+      setProviderId(String(providers[0].id));
+    }
+  }, [providerId, providers]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    const mobileMoneyProvider = Number(providerId);
+    if (!mobileMoneyProvider || !phoneNumber.trim()) {
+      setError("Sélectionnez un opérateur et renseignez le numéro Mobile Money.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onCreate({
+        mobileMoneyProvider,
+        accountIdentifier: phoneNumber.trim(),
+        accountName: accountName.trim(),
+        isDefault,
+      });
+    } catch (creationError) {
+      setError(
+        creationError instanceof Error
+          ? creationError.message
+          : "Impossible d'enregistrer le compte Mobile Money.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="max-h-[calc(100vh-9rem)] space-y-4 overflow-y-auto pr-1">
+      <section className="rounded-md border border-primary-200 bg-primary-50 p-4 text-sm leading-6 text-app-text">
+        <p className="font-semibold">Ajouter un compte Mobile Money</p>
+        <p className="mt-1 text-app-muted">Ajoutez un compte Mobile Money pour recevoir vos commissions de parrainage.</p>
+      </section>
+      <label className="block text-sm font-semibold text-app-text">
+        Opérateur Mobile Money
+        <select value={providerId} onChange={(event) => setProviderId(event.target.value)} required disabled={isSubmitting || !providers.length} className="mt-2 min-h-11 w-full rounded-md border border-app-border bg-app-surface px-3 text-sm outline-none transition focus:border-primary-500 focus:ring-4 focus:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-60">
+          <option value="">Sélectionner un opérateur</option>
+          {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+        </select>
+      </label>
+      <label className="block text-sm font-semibold text-app-text">
+        Numéro Mobile Money
+        <input value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} inputMode="tel" required disabled={isSubmitting} placeholder="+243XXXXXXXXX" className="mt-2 min-h-11 w-full rounded-md border border-app-border bg-app-surface px-3 text-sm outline-none transition focus:border-primary-500 focus:ring-4 focus:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-60" />
+      </label>
+      <label className="block text-sm font-semibold text-app-text">
+        Nom du bénéficiaire (facultatif)
+        <input value={accountName} onChange={(event) => setAccountName(event.target.value)} disabled={isSubmitting} className="mt-2 min-h-11 w-full rounded-md border border-app-border bg-app-surface px-3 text-sm outline-none transition focus:border-primary-500 focus:ring-4 focus:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-60" />
+      </label>
+      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-app-text">
+        <input type="checkbox" checked={isDefault} onChange={(event) => setIsDefault(event.target.checked)} disabled={isSubmitting} className="h-4 w-4 accent-primary-600" />
+        Définir comme compte par défaut
+      </label>
+      {error && <Alert message={error} />}
+      {!providers.length && <p className="text-sm text-app-muted">Aucun opérateur Mobile Money n'est disponible pour le moment.</p>}
+      <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={isSubmitting}>Retour</Button>
+        <Button type="submit" disabled={isSubmitting || !providers.length}>{isSubmitting ? "Enregistrement..." : "Ajouter un compte Mobile Money"}</Button>
+      </div>
+    </form>
+  );
 }
 
 function WithdrawalSummary({ quote, currency, account, provider }: { quote: ReferralWithdrawalQuote; currency: string; account: UserPaymentAccount | null; provider?: MobileMoneyProvider }) {

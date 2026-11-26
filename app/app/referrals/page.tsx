@@ -6,7 +6,11 @@ import { ApiAuthError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
 import { LoadingBubble } from "@/components/ui/loading-bubble";
-import { WithdrawalDialog, withdrawalStatusLabel } from "@/components/referrals/WithdrawalDialog";
+import {
+  WithdrawalDialog,
+  withdrawalStatusLabel,
+  type CreatePaymentAccountInput,
+} from "@/components/referrals/WithdrawalDialog";
 import { carriAccountLoginUrl } from "@/lib/carri-account";
 import { formatAmount } from "@/lib/referrals/withdrawal-format";
 import { maskPhoneNumber } from "@/lib/referrals/withdrawal-display";
@@ -23,6 +27,7 @@ import {
 } from "@/lib/api/referrals";
 import {
   confirmReferralWithdrawalQuote,
+  createUserPaymentAccount,
   getMobileMoneyProviders,
   getUserPaymentAccounts,
   type MobileMoneyProvider,
@@ -184,7 +189,11 @@ export default function ReferralsPage() {
       applyReferralDashboard(await fetchReferralDashboard());
       await reloadPaymentAccounts();
       setMessageKind("success");
-      setMessage("Votre demande de retrait a été enregistrée. Le montant correspondant est réservé jusqu'à son traitement.");
+      setMessage(
+        created.status === "PROCESSING"
+          ? "Retrait en cours de traitement. Le montant correspondant reste réservé jusqu'à la confirmation du paiement."
+          : "Votre demande de retrait a été enregistrée. Le montant correspondant est réservé jusqu'à son traitement.",
+      );
     } catch (error) {
       setMessageKind("error");
       setMessage(
@@ -195,6 +204,30 @@ export default function ReferralsPage() {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  async function handleCreatePaymentAccount(input: CreatePaymentAccountInput) {
+    const created = await createUserPaymentAccount(input);
+    setPaymentAccounts((current) => [
+      created,
+      ...current.map((account) => created.isDefault ? { ...account, isDefault: false } : account),
+    ]);
+    setPaymentAccountsState("ready");
+    setPaymentAccountsError("");
+
+    // Une création réussie ne doit pas être annulée par une indisponibilité
+    // ponctuelle lors du rafraîchissement. Le compte retourné reste utilisable.
+    try {
+      const [accounts, providers] = await Promise.all([
+        getUserPaymentAccounts(),
+        getMobileMoneyProviders(),
+      ]);
+      setPaymentAccounts(accounts);
+      setMobileMoneyProviders(providers);
+    } catch {
+      // Le formulaire conserve le compte retourné et la session Carri Account.
+    }
+    return created;
   }
 
   return (
@@ -348,6 +381,7 @@ export default function ReferralsPage() {
           accountsState={paymentAccountsState}
           accountsError={paymentAccountsError}
           onRetryAccounts={() => void reloadPaymentAccounts()}
+          onCreateAccount={handleCreatePaymentAccount}
           isSubmitting={isSubmitting}
           message={messageKind === "error" ? message : ""}
           onConfirm={handleWithdrawalSubmit}
