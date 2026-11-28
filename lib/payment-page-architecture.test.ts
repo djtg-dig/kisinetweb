@@ -29,8 +29,20 @@ test("le formulaire PayIn n'existe que dans la route dynamique partagée", () =>
 
 test("la page commune distingue un refus fournisseur d'une attente de paiement", () => {
   const paymentPage = source("app", "paiement", "[reference]", "page.tsx");
+  const paymentStatus = source("lib", "payment-order-status.ts");
 
-  assert.match(paymentPage, /Le prestataire a refusé l'initialisation du paiement/);
-  assert.match(paymentPage, /Vérification du statut du paiement en cours/);
+  assert.match(paymentPage, /paymentAttemptMessage/);
+  assert.match(paymentStatus, /Le prestataire a refusé l'initialisation du paiement/);
+  assert.match(paymentStatus, /Vérification du statut du paiement en cours/);
   assert.match(paymentPage, /isSubmitting/);
+});
+
+test("la page commune borne le polling et permet une actualisation manuelle", () => {
+  const paymentPage = source("app", "paiement", "[reference]", "page.tsx");
+  const paymentStatus = source("lib", "payment-order-status.ts");
+
+  assert.match(paymentPage, /refreshManually/);
+  assert.match(paymentPage, /Actualiser le statut/);
+  assert.match(paymentStatus, /PAYMENT_STATUS_POLL_TIMEOUT_MS = 120_000/);
+  assert.match(paymentStatus, /PAYMENT_STATUS_POLL_INTERVAL_MS = 5_000/);
 });

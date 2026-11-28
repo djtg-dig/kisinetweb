@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { MainLayout } from "@/components/layout/main-layout";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,12 @@ import {
   initiatePaymentOrder,
   type PaymentOrder,
 } from "@/lib/api";
+import {
+  nextPaymentStatusPollDelay,
+  paymentAttemptMessage,
+  paymentStatusLabel,
+  shouldPollPaymentStatus,
+} from "@/lib/payment-order-status";
 
 export default function PaymentPage() {
   const { reference } = useParams<{ reference: string }>();
@@ -20,13 +26,24 @@ export default function PaymentPage() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [pollStartedAt, setPollStartedAt] = useState<number | null>(null);
+  const [pollingTimedOut, setPollingTimedOut] = useState(false);
   const submitting = useRef(false);
+
+  const refreshStatus = useCallback(async () => {
+    if (!reference) return;
+    const value = await getPaymentOrder(reference);
+    setOrder(value);
+    return value;
+  }, [reference]);
 
   useEffect(() => {
     if (!reference) return;
 
-    getPaymentOrder(reference)
+    refreshStatus()
       .then((value) => {
+        if (!value) return;
         setOrder(value);
         setMethod(value.methods[0] || "HOSTED_CHECKOUT");
         setOperator(value.operators[0] || "");
@@ -34,18 +51,42 @@ export default function PaymentPage() {
       .catch((error) => {
         setMessage(error instanceof Error ? error.message : "Paiement introuvable.");
       });
-  }, [reference]);
+  }, [reference, refreshStatus]);
 
   useEffect(() => {
-    if (!reference || !order || !["SUBMITTING", "ACCEPTED", "UNKNOWN"].includes(order.attemptState)) return;
+    if (!order || !shouldPollPaymentStatus(order.attemptState)) {
+      if (pollStartedAt !== null) setPollStartedAt(null);
+      if (pollingTimedOut) setPollingTimedOut(false);
+      return;
+    }
+    const startedAt = pollStartedAt ?? Date.now();
+    if (pollStartedAt === null) setPollStartedAt(startedAt);
+    const delay = nextPaymentStatusPollDelay(order.attemptState, startedAt, Date.now());
+    if (delay === null) {
+      setPollingTimedOut(true);
+      return;
+    }
 
     const timer = window.setTimeout(() => {
-      getPaymentOrder(reference)
-        .then(setOrder)
+      refreshStatus()
         .catch(() => undefined);
-    }, 5000);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [order, reference]);
+  }, [order, pollStartedAt, pollingTimedOut, refreshStatus]);
+
+  async function refreshManually() {
+    setIsRefreshing(true);
+    setMessage("");
+    setPollStartedAt(Date.now());
+    setPollingTimedOut(false);
+    try {
+      await refreshStatus();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Impossible d'actualiser le statut.");
+    } finally {
+      setIsRefreshing(false);
+    }
+  }
 
   async function pay() {
     if (!order || submitting.current || !order.canInitiate) return;
@@ -70,11 +111,11 @@ export default function PaymentPage() {
         cardProvider: "VISA",
       });
       setOrder(next);
+      setPollStartedAt(shouldPollPaymentStatus(next.attemptState) ? Date.now() : null);
+      setPollingTimedOut(false);
 
       if (next.checkoutUrl) {
         window.location.assign(getSafePaymentCheckoutUrl(next.checkoutUrl));
-      } else {
-        setMessage(attemptStateMessage(next.attemptState));
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Paiement indisponible.");
@@ -113,16 +154,18 @@ export default function PaymentPage() {
                 <div>
                   <dt className="text-app-muted">Statut</dt>
                   <dd className="font-semibold text-app-text">
-                    {paymentStatusLabel(order.status, order.providerStatus)}
+                    {paymentStatusLabel(order)}
                   </dd>
                 </div>
               </dl>
-              {order.attemptState !== "NOT_INITIATED" && (
+              {(order.attemptState !== "NOT_INITIATED" || order.businessState === "REQUIRES_ADMIN_REVIEW") && (
                 <p className="mt-4 rounded-md border border-app-border bg-app-surface p-3 text-sm text-app-muted">
-                  {attemptStateMessage(order.attemptState)}
+                  {pollingTimedOut
+                    ? "Votre paiement est toujours en cours de vérification. Vous pouvez quitter cette page et consulter son statut ultérieurement."
+                    : paymentAttemptMessage(order)}
                 </p>
               )}
-              {order.paymentMode === "DIRECT" && (
+              {order.paymentMode === "DIRECT" && order.canInitiate && (
                 <div className="mt-6 grid gap-4">
                   <select
                     value={method}
@@ -153,11 +196,23 @@ export default function PaymentPage() {
                   )}
                 </div>
               )}
-              <Button className="mt-6 w-full" onClick={() => void pay()} disabled={!order.canInitiate || isSubmitting}>
-                {isSubmitting
-                  ? "Initialisation du paiement…"
-                  : order.paymentMode === "HOSTED" ? "Continuer vers le paiement" : "Payer maintenant"}
-              </Button>
+              {shouldPollPaymentStatus(order.attemptState) && (
+                <Button className="mt-6 w-full" variant="secondary" onClick={() => void refreshManually()} disabled={isRefreshing}>
+                  {isRefreshing ? "Actualisation…" : "Actualiser le statut"}
+                </Button>
+              )}
+              {order.canInitiate && (
+                <Button className="mt-6 w-full" onClick={() => void pay()} disabled={isSubmitting}>
+                  {isSubmitting
+                    ? "Initialisation du paiement…"
+                    : order.paymentMode === "HOSTED" ? "Continuer vers le paiement" : "Payer maintenant"}
+                </Button>
+              )}
+              {order.businessState === "CONFIRMED" && (
+                <LinkButton href={order.kind === "SUBSCRIPTION" ? "/app/pharmacies" : "/app/profile"} className="mt-6 w-full">
+                  {order.kind === "SUBSCRIPTION" ? "Retourner vers ma pharmacie" : "Retourner vers mon compte"}
+                </LinkButton>
+              )}
             </>
           ) : (
             <p className="mt-6 text-app-muted">Chargement…</p>
@@ -175,33 +230,4 @@ export default function PaymentPage() {
 
 function isInternationalPhoneNumber(value: string) {
   return /^\+[1-9]\d{7,14}$/.test(value.trim());
-}
-
-function paymentStatusLabel(orderStatus: string, providerStatus: string) {
-  if (orderStatus === "VALIDATED" || providerStatus === "SUCCEEDED") return "Paiement confirmé";
-  if (orderStatus === "FAILED" || providerStatus === "FAILED") return "Paiement échoué";
-  if (orderStatus === "CANCELED" || providerStatus === "CANCELLED") return "Paiement annulé";
-  if (providerStatus === "EXPIRED") return "Paiement expiré";
-  if (providerStatus === "PROCESSING") return "Paiement en cours";
-  if (providerStatus === "PENDING") return "Paiement en attente";
-  return "Paiement non initié";
-}
-
-function attemptStateMessage(state: PaymentOrder["attemptState"]) {
-  switch (state) {
-    case "SUBMITTING":
-      return "Initialisation du paiement…";
-    case "ACCEPTED":
-      return "En attente de confirmation du paiement.";
-    case "UNKNOWN":
-      return "Vérification du statut du paiement en cours.";
-    case "REJECTED":
-      return "Le prestataire a refusé l'initialisation du paiement.";
-    case "CONFIRMED":
-      return "Paiement confirmé.";
-    case "CANCELLED":
-      return "Paiement annulé.";
-    default:
-      return "Paiement non initié.";
-  }
 }

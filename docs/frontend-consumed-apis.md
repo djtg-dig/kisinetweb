@@ -1489,6 +1489,22 @@ Flux agrégateur:
 
 Statuts paiement consommés: `PENDING`, `VALIDATED`, `CANCELED`, `REFUNDED`.
 
+### Ordre PayIn centralisé
+
+La route unique `/paiement/[reference]` lit et initialise les commandes par
+`GET` et `POST /api/paiements/payment-orders/{reference}/`. Elle est commune
+aux abonnements et licences : le frontend n'infère ni le prestataire ni le
+résultat financier depuis le navigateur.
+
+La réponse contient `attempt_state` pour la tentative technique et
+`business_state` pour l'attribution métier. Pour `UNKNOWN`, `ACCEPTED` ou
+`SUBMITTING`, la page affiche « Vérification en cours », masque le bouton de
+paiement et consulte le statut toutes les cinq secondes pendant au plus deux
+minutes. Elle propose toujours « Actualiser le statut ». `CONFIRMED` arrête la
+consultation et affiche « Paiement confirmé ». `REQUIRES_ADMIN_REVIEW` confirme
+l'encaissement sans prétendre que l'abonnement ou la licence a été attribué :
+l'interface affiche qu'une vérification administrative est nécessaire.
+
 ### État de l'abonnement dans les détails de la pharmacie
 
 La page `/app/pharmacies/[pharmacyId]/settings/details` appelle
