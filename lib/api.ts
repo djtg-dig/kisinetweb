@@ -1525,7 +1525,9 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
   }
 
   const data = await postJson<UnknownRecord>(
-    "/api/paiements/pharmacy-subscriptions/agregateur/checkout/",
+    // Next.js sert le BFF sans slash final. Le route handler reconstruit ensuite
+    // le chemin Django canonique avec son slash final avant de calculer HMAC.
+    "/api/paiements/pharmacy-subscriptions/agregateur/checkout",
     "Impossible d'initialiser le paiement.",
     body,
   );

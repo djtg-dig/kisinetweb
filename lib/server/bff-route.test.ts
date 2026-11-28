@@ -111,6 +111,54 @@ describe("BFF /api/backend route handler", () => {
     assert.equal(calls[0]?.headers.get("X-Kisinet-Client-Id"), "kisinet-web");
   });
 
+  test("transmet le checkout MaishaPay exact avec JWT, corps et HMAC", async () => {
+    const route = await loadRoute();
+    const payload = {
+      pharmacy_reference: "PH12345678",
+      plan_code: "STANDARD",
+      plan_id: 12,
+      duration_months: 12,
+      currency: "USD",
+      provider_code: "MAISHAPAY",
+      payment_channel: "MOBILEMONEY",
+      phone_number: "+243812345678",
+      operator: "AIRTEL",
+    };
+    const body = new TextEncoder().encode(JSON.stringify(payload));
+    const calls = mockBackend(() => Response.json({ payment_status: "PENDING" }, { status: 201 }));
+    const request = makeRequest(
+      "POST",
+      "http://next.test/api/backend/api/paiements/pharmacy-subscriptions/agregateur/checkout",
+      body,
+      VALID_COOKIES,
+    );
+    request.headers.set("Accept", "application/json");
+    request.headers.set("Content-Type", "application/json");
+    request.headers.set("Origin", "http://localhost:3000");
+    request.headers.set(CSRF_HEADER_NAME, VALID_COOKIES.kisinet_csrf);
+
+    const response = await route.POST(
+      request as never,
+      routeContext(["api", "paiements", "pharmacy-subscriptions", "agregateur", "checkout"]) as never,
+    );
+
+    assert.equal(response.status, 201);
+    assert.equal(calls.length, 1);
+    assert.equal(
+      calls[0]?.url.href,
+      "http://django.test/api/paiements/pharmacy-subscriptions/agregateur/checkout/",
+    );
+    assert.equal(calls[0]?.method, "POST");
+    assert.equal(calls[0]?.headers.get("Authorization"), "Bearer test-access-token");
+    assert.equal(calls[0]?.headers.get("Content-Type"), "application/json");
+    assert.deepEqual(JSON.parse(bodyToBuffer(calls[0]?.body).toString("utf8")), payload);
+    assert.equal(
+      calls[0]?.headers.get("X-Kisinet-Content-SHA256"),
+      computeBodySha256(body),
+    );
+    assert.ok(calls[0]?.headers.get("X-Kisinet-Signature"));
+  });
+
   test("supporte les méthodes principales avec les statuts backend", async () => {
     const route = await loadRoute();
     const handlers = [
