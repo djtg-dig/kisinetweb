@@ -1505,6 +1505,14 @@ consultation et affiche « Paiement confirmé ». `REQUIRES_ADMIN_REVIEW` confir
 l'encaissement sans prétendre que l'abonnement ou la licence a été attribué :
 l'interface affiche qu'une vérification administrative est nécessaire.
 
+Depuis les pages de tarifs, le bouton « Vérifier ma commande » reste
+actionnable lorsque le formulaire est complet mais qu'un forfait actif interdit
+l'achat. Il explique alors le forfait réellement actif et son expiration, sans
+créer de commande. Si `POST /api/paiements/payment-orders/subscriptions/`
+renvoie une tentative `SUBMITTING`, `ACCEPTED` ou `UNKNOWN` existante avec
+`200`, le frontend affiche une action vers cette même page PayIn plutôt que de
+créer une seconde collecte.
+
 ### État de l'abonnement dans les détails de la pharmacie
 
 La page `/app/pharmacies/[pharmacyId]/settings/details` appelle

@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { PharmacySummary } from "@/lib/api";
-import { getSubscriptionPurchaseError, isPaidSubscriptionActive } from "@/lib/subscription-policy";
+import {
+  getSubscriptionPurchaseError,
+  getSubscriptionPurchaseRestriction,
+  isPaidSubscriptionActive,
+} from "@/lib/subscription-policy";
 
 function pharmacy(overrides: Partial<PharmacySummary> = {}): PharmacySummary {
   return {
@@ -31,4 +35,6 @@ test("an active paid subscription still blocks same-plan and downgrade purchases
   assert.match(getSubscriptionPurchaseError(paidStandard, "STANDARD"), /déjà/i);
   assert.match(getSubscriptionPurchaseError(paidStandard, "BASIC"), /inférieur/i);
   assert.equal(getSubscriptionPurchaseError(paidStandard, "ENTERPRISE"), "");
+  assert.equal(getSubscriptionPurchaseRestriction(paidStandard, "STANDARD")?.kind, "SAME_PLAN");
+  assert.equal(getSubscriptionPurchaseRestriction(paidStandard, "BASIC")?.kind, "LOWER_PLAN");
 });

@@ -23,21 +23,42 @@ export function getSubscriptionPurchaseError(
   pharmacy: PharmacySummary | null,
   requestedPlan?: string,
 ) {
+  return getSubscriptionPurchaseRestriction(pharmacy, requestedPlan)?.message || "";
+}
+
+export type SubscriptionPurchaseRestriction = {
+  kind: "SAME_PLAN" | "LOWER_PLAN";
+  currentPlan: string;
+  message: string;
+};
+
+export function getSubscriptionPurchaseRestriction(
+  pharmacy: PharmacySummary | null,
+  requestedPlan?: string,
+): SubscriptionPurchaseRestriction | null {
   if (!pharmacy || !requestedPlan || !isPaidSubscriptionActive(pharmacy)) {
-    return "";
+    return null;
   }
 
-  const currentPlan = (pharmacy.planName || "").toUpperCase();
-  const currentRank = PLAN_RANK[currentPlan] || 0;
+  const currentPlan = (pharmacy.planName || "").trim();
+  const currentRank = PLAN_RANK[currentPlan.toUpperCase()] || 0;
   const requestedRank = PLAN_RANK[requestedPlan.toUpperCase()] || 0;
   if (!currentRank || !requestedRank) {
-    return "";
+    return null;
   }
   if (requestedRank === currentRank) {
-    return "Votre pharmacie bénéficie déjà de ce forfait jusqu'à son expiration.";
+    return {
+      kind: "SAME_PLAN",
+      currentPlan,
+      message: "Votre pharmacie bénéficie déjà de ce forfait jusqu'à son expiration.",
+    };
   }
   if (requestedRank < currentRank) {
-    return "Un forfait inférieur ne peut pas être acheté tant que l'abonnement actuel est valide.";
+    return {
+      kind: "LOWER_PLAN",
+      currentPlan,
+      message: "Un forfait inférieur ne peut pas être acheté tant que l'abonnement actuel est valide.",
+    };
   }
-  return "";
+  return null;
 }

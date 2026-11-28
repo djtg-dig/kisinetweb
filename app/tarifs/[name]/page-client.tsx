@@ -6,6 +6,7 @@ import { PublicLayout } from "@/components/layout/public-layout";
 import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
 import { LoadingBubble } from "@/components/ui/loading-bubble";
+import { Modal } from "@/components/ui/modal";
 import { ToastMessage } from "@/components/ui/toast";
 import { CurrentSubscriptionCard } from "@/components/pricing/current-subscription-card";
 import { PlanElements } from "@/components/pricing/plan-elements";
@@ -22,7 +23,10 @@ import {
   type PharmacySummary,
 } from "@/lib/api";
 import { carriAccountLoginUrl } from "@/lib/carri-account";
-import { getSubscriptionPurchaseError } from "@/lib/subscription-policy";
+import {
+  getSubscriptionPurchaseRestriction,
+  type SubscriptionPurchaseRestriction,
+} from "@/lib/subscription-policy";
 import {
   getActivePharmacyId,
   setActivePharmacyId,
@@ -61,6 +65,8 @@ export default function PlanDetailPage() {
   const [paymentState, setPaymentState] = useState<PaymentState>("idle");
   const [paymentMessage, setPaymentMessage] = useState("");
   const [toastMessage, setToastMessage] = useState("");
+  const [purchaseRestriction, setPurchaseRestriction] = useState<SubscriptionPurchaseRestriction | null>(null);
+  const [pendingOrderReference, setPendingOrderReference] = useState("");
   const { authenticated, loading: sessionLoading } = useSession();
 
   // Nombre d'utilisateurs actifs a inclure dans l'abonnement (modele seat-based).
@@ -160,7 +166,7 @@ export default function PlanDetailPage() {
 
   const selectedPharmacy =
     pharmacies.find((pharmacy) => pharmacy.id === selectedPharmacyId) || null;
-  const subscriptionPurchaseError = getSubscriptionPurchaseError(selectedPharmacy, plan?.code);
+  const subscriptionPurchaseRestriction = getSubscriptionPurchaseRestriction(selectedPharmacy, plan?.code);
   const commitmentOptions = useMemo(
     () => buildCommitmentOptions(plan?.durations),
     [plan?.durations],
@@ -192,16 +198,11 @@ export default function PlanDetailPage() {
     } else if (!selectedPharmacy.reference && !selectedPharmacy.id) {
       errors.push("La référence de la pharmacie sélectionnée est introuvable.");
     }
-    if (subscriptionPurchaseError) {
-      errors.push(subscriptionPurchaseError);
-    }
-
     return errors;
   }, [
     plan,
     selectedCommitment,
     selectedPharmacy,
-    subscriptionPurchaseError,
   ]);
 
   const canConfirm = validationErrors.length === 0;
@@ -251,7 +252,13 @@ export default function PlanDetailPage() {
       return;
     }
 
+    if (subscriptionPurchaseRestriction) {
+      setPurchaseRestriction(subscriptionPurchaseRestriction);
+      return;
+    }
+
     if (!canConfirm) {
+      setToastMessage(validationErrors[0] || "Complétez les informations de votre commande.");
       return;
     }
 
@@ -300,6 +307,11 @@ export default function PlanDetailPage() {
         durationMonths: selectedCommitment.months,
         currency: plan.currency || "USD",
       });
+      if (["SUBMITTING", "ACCEPTED", "UNKNOWN"].includes(order.attemptState)) {
+        setPaymentState("idle");
+        setPendingOrderReference(order.reference);
+        return;
+      }
       setPaymentState("opening");
       setPaymentMessage("Ouverture du paiement sécurisé...");
       window.location.assign("/paiement/" + encodeURIComponent(order.reference));
@@ -395,9 +407,9 @@ export default function PlanDetailPage() {
                     planName={selectedPharmacy?.planName || "Aucun forfait actif"}
                     expiresAt={formatSubscriptionExpiry(selectedPharmacy?.subscriptionExpiresAt)}
                   />
-                  {subscriptionPurchaseError && (
+                  {subscriptionPurchaseRestriction && (
                     <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium leading-6 text-amber-800">
-                      {subscriptionPurchaseError} Le serveur vérifiera à nouveau cette règle avant la création et la confirmation du paiement.
+                      {subscriptionPurchaseRestriction.message} Vérifiez votre commande pour consulter les informations de votre pharmacie.
                     </p>
                   )}
                   <OrderSummary
@@ -428,8 +440,59 @@ export default function PlanDetailPage() {
             {toastMessage}
           </ToastMessage>
         )}
+        <SubscriptionRestrictionModal
+          pharmacy={selectedPharmacy}
+          restriction={purchaseRestriction}
+          onClose={() => setPurchaseRestriction(null)}
+        />
+        <PendingPaymentOrderModal
+          reference={pendingOrderReference}
+          onClose={() => setPendingOrderReference("")}
+        />
       </main>
     </PublicLayout>
+  );
+}
+
+function SubscriptionRestrictionModal({
+  pharmacy,
+  restriction,
+  onClose,
+}: {
+  pharmacy: PharmacySummary | null;
+  restriction: SubscriptionPurchaseRestriction | null;
+  onClose: () => void;
+}) {
+  const samePlan = restriction?.kind === "SAME_PLAN";
+  return (
+    <Modal
+      open={restriction !== null}
+      title={samePlan ? "Abonnement déjà actif" : "Vous disposez déjà d'un forfait supérieur"}
+      onClose={onClose}
+    >
+      <p className="text-sm leading-6 text-app-muted">
+        Votre pharmacie bénéficie actuellement du forfait <strong className="text-app-text">{restriction?.currentPlan || pharmacy?.planName}</strong>{" "}
+        jusqu&apos;au <strong className="text-app-text">{formatSubscriptionExpiry(pharmacy?.subscriptionExpiresAt)}</strong>. {samePlan
+          ? "Vous ne pouvez pas acheter à nouveau ce forfait pendant sa période de validité."
+          : "Vous ne pouvez pas souscrire à un forfait inférieur pendant cette période."}
+      </p>
+      <Button className="mt-6 w-full" type="button" variant="secondary" onClick={onClose}>
+        Fermer
+      </Button>
+    </Modal>
+  );
+}
+
+function PendingPaymentOrderModal({ reference, onClose }: { reference: string; onClose: () => void }) {
+  return (
+    <Modal open={Boolean(reference)} title="Paiement en cours de vérification" onClose={onClose}>
+      <p className="text-sm leading-6 text-app-muted">
+        Une commande existe déjà pour cette pharmacie. Son paiement doit être vérifié avant de créer une nouvelle commande.
+      </p>
+      <LinkButton href={"/paiement/" + encodeURIComponent(reference)} className="mt-6 w-full">
+        Consulter cette commande
+      </LinkButton>
+    </Modal>
   );
 }
 

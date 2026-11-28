@@ -46,3 +46,12 @@ test("la page commune borne le polling et permet une actualisation manuelle", ()
   assert.match(paymentStatus, /PAYMENT_STATUS_POLL_TIMEOUT_MS = 120_000/);
   assert.match(paymentStatus, /PAYMENT_STATUS_POLL_INTERVAL_MS = 5_000/);
 });
+
+test("la vérification d'abonnement explique une restriction ou réouvre une commande existante", () => {
+  const subscriptionPage = source("app", "tarifs", "[name]", "page-client.tsx");
+
+  assert.match(subscriptionPage, /SubscriptionRestrictionModal/);
+  assert.match(subscriptionPage, /Paiement en cours de vérification/);
+  assert.match(subscriptionPage, /Consulter cette commande/);
+  assert.match(subscriptionPage, /getSubscriptionPurchaseRestriction/);
+});
