@@ -9,6 +9,7 @@ import { LoadingBubble } from "@/components/ui/loading-bubble";
 import { ToastMessage } from "@/components/ui/toast";
 import { CurrentSubscriptionCard } from "@/components/pricing/current-subscription-card";
 import { PlanElements } from "@/components/pricing/plan-elements";
+import { PayInProviderSelector } from "@/components/pricing/pay-in-provider-selector";
 import {
   SubscriptionConfirmation,
   type ConfirmationTotals,
@@ -203,8 +204,30 @@ export default function PlanDetailPage() {
       errors.push(subscriptionPurchaseError);
     }
 
+    if (providerCode === "MAISHAPAY") {
+      if (!maishaPaySandboxEnabled) {
+        errors.push("MaishaPay Sandbox n'est pas disponible dans cet environnement.");
+      }
+      if (!maishaPayPhone.trim()) {
+        errors.push("Le numéro de paiement MaishaPay est requis.");
+      }
+      if (maishaPayChannel === "MOBILEMONEY" && !maishaPayOperator.trim()) {
+        errors.push("L'opérateur Mobile Money est requis.");
+      }
+    }
+
     return errors;
-  }, [plan, selectedCommitment, selectedPharmacy, subscriptionPurchaseError]);
+  }, [
+    maishaPayChannel,
+    maishaPayOperator,
+    maishaPayPhone,
+    maishaPaySandboxEnabled,
+    plan,
+    providerCode,
+    selectedCommitment,
+    selectedPharmacy,
+    subscriptionPurchaseError,
+  ]);
 
   const canConfirm = validationErrors.length === 0;
   const isPaymentBusy =
@@ -361,7 +384,20 @@ export default function PlanDetailPage() {
 
             {state === "ready" && plan && step === "confirmation" && (
               <>
-              {maishaPaySandboxEnabled && <section className="mb-5 rounded-lg border border-app-border bg-app-card p-5"><p className="text-sm font-semibold text-app-text">Fournisseur de test</p><div className="mt-3 flex flex-wrap gap-3"><label><input type="radio" checked={providerCode === "OPTGATEWAY"} onChange={() => setProviderCode("OPTGATEWAY")} /> OPTGateway</label><label><input type="radio" checked={providerCode === "MAISHAPAY"} onChange={() => setProviderCode("MAISHAPAY")} /> MaishaPay Sandbox</label></div>{providerCode === "MAISHAPAY" && <div className="mt-4 grid gap-3 sm:grid-cols-2"><select value={maishaPayChannel} onChange={(event) => setMaishaPayChannel(event.target.value as "MOBILEMONEY" | "CARD")}><option value="MOBILEMONEY">Mobile Money</option><option value="CARD">Carte bancaire</option></select><input value={maishaPayPhone} onChange={(event) => setMaishaPayPhone(event.target.value)} placeholder="Numéro international" />{maishaPayChannel === "MOBILEMONEY" ? <select value={maishaPayOperator} onChange={(event) => setMaishaPayOperator(event.target.value)}><option value="AIRTEL">Airtel Money</option><option value="ORANGE">Orange Money</option><option value="MPESA">M-Pesa</option></select> : <select value={maishaPayCardProvider} onChange={(event) => setMaishaPayCardProvider(event.target.value as "VISA" | "MASTERCARD" | "AMERICAN EXPRESS")}><option value="VISA">Visa</option><option value="MASTERCARD">Mastercard</option><option value="AMERICAN EXPRESS">American Express</option></select>}</div>}</section>}
+              {maishaPaySandboxEnabled && (
+                <PayInProviderSelector
+                  cardProvider={maishaPayCardProvider}
+                  channel={maishaPayChannel}
+                  operator={maishaPayOperator}
+                  phoneNumber={maishaPayPhone}
+                  providerCode={providerCode}
+                  onCardProviderChange={setMaishaPayCardProvider}
+                  onChannelChange={setMaishaPayChannel}
+                  onOperatorChange={setMaishaPayOperator}
+                  onPhoneNumberChange={setMaishaPayPhone}
+                  onProviderChange={setProviderCode}
+                />
+              )}
               <SubscriptionConfirmation
                 currency={plan.currency}
                 disabled={!canConfirm || isPaymentBusy || paymentState === "validated"}
@@ -376,7 +412,7 @@ export default function PlanDetailPage() {
                 }
                 plan={plan}
                 selectedPharmacy={selectedPharmacy}
-                submitLabel={buildPaymentButtonLabel(paymentState)}
+                submitLabel={buildPaymentButtonLabel(paymentState, providerCode)}
                 totals={confirmationTotals}
                 validationErrors={validationErrors}
                 onBack={backToSelection}
@@ -808,7 +844,10 @@ function SummaryRow({
   );
 }
 
-function buildPaymentButtonLabel(paymentState: PaymentState) {
+function buildPaymentButtonLabel(
+  paymentState: PaymentState,
+  providerCode?: PayInProviderCode,
+) {
   if (paymentState === "starting" || paymentState === "opening") {
     return "Ouverture du paiement...";
   }
@@ -823,6 +862,14 @@ function buildPaymentButtonLabel(paymentState: PaymentState) {
 
   if (paymentState === "validated") {
     return "Paiement confirmé";
+  }
+
+  if (providerCode === "MAISHAPAY") {
+    return "Tester avec MaishaPay Sandbox";
+  }
+
+  if (providerCode === "OPTGATEWAY") {
+    return "Payer avec OPTGateway";
   }
 
   return "Payer mon abonnement";

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --conditions react-server --import tsx --test $(find lib -name '*.test.ts' -type f | tr '\\n' ' ')"
+    "test": "node --conditions react-server --import tsx --test $(find lib -name '*.test.ts' -type f | tr '\\n' ' ')",
+    "test:e2e:pricing": "node --import tsx --test e2e/pricing-checkout.e2e.ts"
   },
   "dependencies": {
     "@types/jsbarcode": "^3.11.4",

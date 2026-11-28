@@ -1478,7 +1478,7 @@ export async function getPharmacyPlan(name: string): Promise<PharmacyPlan> {
  * backend à partir du forfait fixe et de la durée sélectionnée.
  *
  * Le frontend ne transmet que les informations de la commande : identifiant du
- * plan, nombre d'utilisateurs, duree et devise. Le backend reste la seule
+ * plan, duree, devise et fournisseur explicitement selectionne. Le backend reste la seule
  * source de verite pour le montant, les remises et les credits IA inclus :
  * aucun montant n'est envoye ni recalcule ici.
  */
@@ -1489,7 +1489,7 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
   currency: string;
   /** Identifiant numerique du plan, quand il est connu. */
   planId?: number;
-  providerCode?: PayInProviderCode;
+  providerCode: PayInProviderCode;
   maishaPay?: MaishaPayPayInDetails;
 }): Promise<AgregateurSubscriptionCheckout> {
   const pharmacyReference = payload.pharmacyReference.trim();
@@ -1510,7 +1510,7 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
     plan_code: payload.planCode,
     duration_months: payload.durationMonths,
     currency: payload.currency,
-    provider_code: payload.providerCode || "OPTGATEWAY",
+    provider_code: payload.providerCode,
   };
 
   if (payload.providerCode === "MAISHAPAY" && payload.maishaPay) {
@@ -1533,7 +1533,7 @@ export async function initiateAgregateurSubscriptionCheckout(payload: {
   );
 
   const payment = normalizeSubscriptionPayment((data.payment || {}) as UnknownRecord);
-  const providerCode = String(data.provider_code || payload.providerCode || "OPTGATEWAY") as PayInProviderCode;
+  const providerCode = String(data.provider_code || payload.providerCode) as PayInProviderCode;
   const checkoutUrl = String(data.checkout_url || "").trim()
     ? getSafePayInCheckoutUrl(providerCode, String(data.checkout_url || ""))
     : "";
