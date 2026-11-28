@@ -19,6 +19,7 @@ export default function PaymentPage() {
   const [operator, setOperator] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [message, setMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
 
   useEffect(() => {
@@ -35,6 +36,17 @@ export default function PaymentPage() {
       });
   }, [reference]);
 
+  useEffect(() => {
+    if (!reference || !order || !["SUBMITTING", "ACCEPTED", "UNKNOWN"].includes(order.attemptState)) return;
+
+    const timer = window.setTimeout(() => {
+      getPaymentOrder(reference)
+        .then(setOrder)
+        .catch(() => undefined);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [order, reference]);
+
   async function pay() {
     if (!order || submitting.current || !order.canInitiate) return;
 
@@ -47,6 +59,7 @@ export default function PaymentPage() {
     }
 
     submitting.current = true;
+    setIsSubmitting(true);
     setMessage("");
 
     try {
@@ -61,12 +74,13 @@ export default function PaymentPage() {
       if (next.checkoutUrl) {
         window.location.assign(getSafePaymentCheckoutUrl(next.checkoutUrl));
       } else {
-        setMessage("La demande est en attente de confirmation sécurisée.");
+        setMessage(attemptStateMessage(next.attemptState));
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Paiement indisponible.");
     } finally {
       submitting.current = false;
+      setIsSubmitting(false);
     }
   }
 
@@ -103,6 +117,11 @@ export default function PaymentPage() {
                   </dd>
                 </div>
               </dl>
+              {order.attemptState !== "NOT_INITIATED" && (
+                <p className="mt-4 rounded-md border border-app-border bg-app-surface p-3 text-sm text-app-muted">
+                  {attemptStateMessage(order.attemptState)}
+                </p>
+              )}
               {order.paymentMode === "DIRECT" && (
                 <div className="mt-6 grid gap-4">
                   <select
@@ -134,8 +153,10 @@ export default function PaymentPage() {
                   )}
                 </div>
               )}
-              <Button className="mt-6 w-full" onClick={() => void pay()} disabled={!order.canInitiate}>
-                {order.paymentMode === "HOSTED" ? "Continuer vers le paiement" : "Payer maintenant"}
+              <Button className="mt-6 w-full" onClick={() => void pay()} disabled={!order.canInitiate || isSubmitting}>
+                {isSubmitting
+                  ? "Initialisation du paiement…"
+                  : order.paymentMode === "HOSTED" ? "Continuer vers le paiement" : "Payer maintenant"}
               </Button>
             </>
           ) : (
@@ -164,4 +185,23 @@ function paymentStatusLabel(orderStatus: string, providerStatus: string) {
   if (providerStatus === "PROCESSING") return "Paiement en cours";
   if (providerStatus === "PENDING") return "Paiement en attente";
   return "Paiement non initié";
+}
+
+function attemptStateMessage(state: PaymentOrder["attemptState"]) {
+  switch (state) {
+    case "SUBMITTING":
+      return "Initialisation du paiement…";
+    case "ACCEPTED":
+      return "En attente de confirmation du paiement.";
+    case "UNKNOWN":
+      return "Vérification du statut du paiement en cours.";
+    case "REJECTED":
+      return "Le prestataire a refusé l'initialisation du paiement.";
+    case "CONFIRMED":
+      return "Paiement confirmé.";
+    case "CANCELLED":
+      return "Paiement annulé.";
+    default:
+      return "Paiement non initié.";
+  }
 }

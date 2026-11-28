@@ -26,3 +26,11 @@ test("le formulaire PayIn n'existe que dans la route dynamique partagée", () =>
   assert.doesNotMatch(subscriptionPage, /PayInProviderSelector|MOBILE_MONEY/);
   assert.doesNotMatch(licensePage, /PayInProviderSelector|MOBILE_MONEY/);
 });
+
+test("la page commune distingue un refus fournisseur d'une attente de paiement", () => {
+  const paymentPage = source("app", "paiement", "[reference]", "page.tsx");
+
+  assert.match(paymentPage, /Le prestataire a refusé l'initialisation du paiement/);
+  assert.match(paymentPage, /Vérification du statut du paiement en cours/);
+  assert.match(paymentPage, /isSubmitting/);
+});

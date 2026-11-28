@@ -1309,10 +1309,18 @@ export type PaymentOrder = {
   pharmacyName: string | null; amount: string; currency: string; status: string;
   providerStatus: string; paymentMode: "DIRECT" | "HOSTED"; methods: string[];
   operators: string[]; canInitiate: boolean; checkoutUrl: string;
+  attemptState: "NOT_INITIATED" | "SUBMITTING" | "ACCEPTED" | "UNKNOWN" | "REJECTED" | "CONFIRMED" | "CANCELLED";
 };
 
 function normalizePaymentOrder(item: UnknownRecord): PaymentOrder {
-  return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || "") };
+  return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || ""), attemptState: normalizeAttemptState(item.attempt_state) };
+}
+
+function normalizeAttemptState(value: unknown): PaymentOrder["attemptState"] {
+  const state = String(value || "NOT_INITIATED");
+  return ["NOT_INITIATED", "SUBMITTING", "ACCEPTED", "UNKNOWN", "REJECTED", "CONFIRMED", "CANCELLED"].includes(state)
+    ? state as PaymentOrder["attemptState"]
+    : "UNKNOWN";
 }
 
 export async function createSubscriptionPaymentOrder(input: { pharmacyReference: string; planCode: string; durationMonths: number; currency: string }): Promise<PaymentOrder> {
