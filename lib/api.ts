@@ -1236,6 +1236,15 @@ export function getSafePayInCheckoutUrl(providerCode: PayInProviderCode, value: 
   return providerCode === "MAISHAPAY" ? getSafeMaishaPayPaymentPage(value) : getSafeOPTGatewayCheckoutUrl(value);
 }
 
+/** Validates a checkout URL returned by the generic payment-order API. */
+export function getSafePaymentCheckoutUrl(value: string): string {
+  try {
+    return getSafeOPTGatewayCheckoutUrl(value);
+  } catch {
+    return getSafeMaishaPayPaymentPage(value);
+  }
+}
+
 export type UserLicensePlan = { code: string; name: string; price: string; currency: string; maxPharmacies: number | null; isUnlimited: boolean };
 export type UserLicense = { plan: UserLicensePlan; status: string; purchasedAt: string | null; ownedPharmaciesCount: number; canCreatePharmacy: boolean };
 export type UserLicensePurchase = { reference: string; plan: UserLicensePlan; amount: string; currency: string; providerCode: string; providerReference: string; checkoutUrl: string; status: string; activatedAt: string | null };
@@ -1294,6 +1303,34 @@ export async function createUserLicensePurchase(planCode: string, idempotencyKey
 
 export const createOPTGatewayUserLicensePurchase = (planCode: string, idempotencyKey: string) =>
   createUserLicensePurchase(planCode, idempotencyKey, "OPTGATEWAY");
+
+export type PaymentOrder = {
+  reference: string; kind: "SUBSCRIPTION" | "LICENSE" | "CREDIT_PURCHASE"; label: string;
+  pharmacyName: string | null; amount: string; currency: string; status: string;
+  providerStatus: string; paymentMode: "DIRECT" | "HOSTED"; methods: string[];
+  operators: string[]; canInitiate: boolean; checkoutUrl: string;
+};
+
+function normalizePaymentOrder(item: UnknownRecord): PaymentOrder {
+  return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || "") };
+}
+
+export async function createSubscriptionPaymentOrder(input: { pharmacyReference: string; planCode: string; durationMonths: number; currency: string }): Promise<PaymentOrder> {
+  return normalizePaymentOrder(await postJson<UnknownRecord>("/api/paiements/payment-orders/subscriptions/", "Impossible de créer la commande de paiement.", { pharmacy_reference: input.pharmacyReference, plan_code: input.planCode, duration_months: input.durationMonths, currency: input.currency }));
+}
+
+export async function createLicensePaymentOrder(planCode: string, idempotencyKey: string): Promise<PaymentOrder> {
+  return normalizePaymentOrder(await postJson<UnknownRecord>("/api/paiements/payment-orders/licenses/", "Impossible de créer la commande de paiement.", { plan_code: planCode, idempotency_key: idempotencyKey }));
+}
+
+export async function getPaymentOrder(reference: string): Promise<PaymentOrder> {
+  return normalizePaymentOrder(await fetchApiJson<UnknownRecord>("/api/paiements/payment-orders/" + encodeURIComponent(reference) + "/", "Impossible de charger le paiement."));
+}
+
+export async function initiatePaymentOrder(reference: string, input: { method?: string; phoneNumber?: string; operator?: string; cardProvider?: string }): Promise<PaymentOrder> {
+  const data = await postJson<UnknownRecord>("/api/paiements/payment-orders/" + encodeURIComponent(reference) + "/initiate/", "Impossible d'initialiser le paiement.", { method: input.method, phone_number: input.phoneNumber, operator: input.operator, card_provider: input.cardProvider });
+  return normalizePaymentOrder(data);
+}
 
 /**
  * Champs seat-based ajoutes sur l'abonnement par le backend.

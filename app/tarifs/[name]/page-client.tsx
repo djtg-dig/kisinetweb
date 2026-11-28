@@ -9,7 +9,6 @@ import { LoadingBubble } from "@/components/ui/loading-bubble";
 import { ToastMessage } from "@/components/ui/toast";
 import { CurrentSubscriptionCard } from "@/components/pricing/current-subscription-card";
 import { PlanElements } from "@/components/pricing/plan-elements";
-import { PayInProviderSelector } from "@/components/pricing/pay-in-provider-selector";
 import {
   SubscriptionConfirmation,
   type ConfirmationTotals,
@@ -17,11 +16,10 @@ import {
 import {
   getPharmacyPlan,
   getUserPharmacies,
-  initiateAgregateurSubscriptionCheckout,
+  createSubscriptionPaymentOrder,
   type PharmacyPlan,
   type PharmacyPlanDuration,
   type PharmacySummary,
-  type PayInProviderCode,
 } from "@/lib/api";
 import { carriAccountLoginUrl } from "@/lib/carri-account";
 import { getSubscriptionPurchaseError } from "@/lib/subscription-policy";
@@ -62,12 +60,6 @@ export default function PlanDetailPage() {
   const [pharmacyErrorMessage, setPharmacyErrorMessage] = useState("");
   const [paymentState, setPaymentState] = useState<PaymentState>("idle");
   const [paymentMessage, setPaymentMessage] = useState("");
-  const maishaPaySandboxEnabled = process.env.NEXT_PUBLIC_MAISHAPAY_PAYIN_SANDBOX_ENABLED === "true" && process.env.NODE_ENV !== "production";
-  const [providerCode, setProviderCode] = useState<PayInProviderCode>("OPTGATEWAY");
-  const [maishaPayChannel, setMaishaPayChannel] = useState<"MOBILEMONEY" | "CARD">("MOBILEMONEY");
-  const [maishaPayPhone, setMaishaPayPhone] = useState("");
-  const [maishaPayOperator, setMaishaPayOperator] = useState("AIRTEL");
-  const [maishaPayCardProvider, setMaishaPayCardProvider] = useState<"VISA" | "MASTERCARD" | "AMERICAN EXPRESS">("VISA");
   const [toastMessage, setToastMessage] = useState("");
   const { authenticated, loading: sessionLoading } = useSession();
 
@@ -204,26 +196,9 @@ export default function PlanDetailPage() {
       errors.push(subscriptionPurchaseError);
     }
 
-    if (providerCode === "MAISHAPAY") {
-      if (!maishaPaySandboxEnabled) {
-        errors.push("MaishaPay Sandbox n'est pas disponible dans cet environnement.");
-      }
-      if (!maishaPayPhone.trim()) {
-        errors.push("Le numéro de paiement MaishaPay est requis.");
-      }
-      if (maishaPayChannel === "MOBILEMONEY" && !maishaPayOperator.trim()) {
-        errors.push("L'opérateur Mobile Money est requis.");
-      }
-    }
-
     return errors;
   }, [
-    maishaPayChannel,
-    maishaPayOperator,
-    maishaPayPhone,
-    maishaPaySandboxEnabled,
     plan,
-    providerCode,
     selectedCommitment,
     selectedPharmacy,
     subscriptionPurchaseError,
@@ -319,28 +294,15 @@ export default function PlanDetailPage() {
     // reste la seule source de verite pour le montant, les remises et les
     // credits IA inclus. Aucun montant n'est calcule ici.
     try {
-      const checkout = await initiateAgregateurSubscriptionCheckout({
+      const order = await createSubscriptionPaymentOrder({
         pharmacyReference: selectedPharmacy.reference || selectedPharmacy.id,
         planCode: plan.code,
-        planId: plan.id,
         durationMonths: selectedCommitment.months,
         currency: plan.currency || "USD",
-        providerCode,
-        maishaPay: providerCode === "MAISHAPAY" ? {
-          paymentChannel: maishaPayChannel,
-          phoneNumber: maishaPayPhone,
-          operator: maishaPayChannel === "MOBILEMONEY" ? maishaPayOperator : undefined,
-          cardProvider: maishaPayChannel === "CARD" ? maishaPayCardProvider : undefined,
-        } : undefined,
       });
-      if (checkout.providerCode === "MAISHAPAY" && checkout.paymentStatus === "PENDING" && !checkout.checkoutUrl) {
-        setPaymentState("paying");
-        setPaymentMessage("La demande Mobile Money est en attente. Confirmez-la sur votre téléphone : Kisinet n’activera l’abonnement qu’après rapprochement serveur.");
-        return;
-      }
       setPaymentState("opening");
-      setPaymentMessage("Redirection vers le paiement sécurisé...");
-      window.location.assign(checkout.checkoutUrl);
+      setPaymentMessage("Ouverture du paiement sécurisé...");
+      window.location.assign("/paiement/" + encodeURIComponent(order.reference));
     } catch (error) {
       // On affiche le message metier renvoye par le backend et on ne retombe
       // sur un message generique que s'il n'y en a aucun.
@@ -383,21 +345,6 @@ export default function PlanDetailPage() {
             )}
 
             {state === "ready" && plan && step === "confirmation" && (
-              <>
-              {maishaPaySandboxEnabled && (
-                <PayInProviderSelector
-                  cardProvider={maishaPayCardProvider}
-                  channel={maishaPayChannel}
-                  operator={maishaPayOperator}
-                  phoneNumber={maishaPayPhone}
-                  providerCode={providerCode}
-                  onCardProviderChange={setMaishaPayCardProvider}
-                  onChannelChange={setMaishaPayChannel}
-                  onOperatorChange={setMaishaPayOperator}
-                  onPhoneNumberChange={setMaishaPayPhone}
-                  onProviderChange={setProviderCode}
-                />
-              )}
               <SubscriptionConfirmation
                 currency={plan.currency}
                 disabled={!canConfirm || isPaymentBusy || paymentState === "validated"}
@@ -412,13 +359,12 @@ export default function PlanDetailPage() {
                 }
                 plan={plan}
                 selectedPharmacy={selectedPharmacy}
-                submitLabel={buildPaymentButtonLabel(paymentState, providerCode)}
+                submitLabel={buildPaymentButtonLabel(paymentState)}
                 totals={confirmationTotals}
                 validationErrors={validationErrors}
                 onBack={backToSelection}
                 onConfirm={handleStartPayment}
               />
-              </>
             )}
 
             {state === "ready" && plan && step === "selection" && (
@@ -846,7 +792,6 @@ function SummaryRow({
 
 function buildPaymentButtonLabel(
   paymentState: PaymentState,
-  providerCode?: PayInProviderCode,
 ) {
   if (paymentState === "starting" || paymentState === "opening") {
     return "Ouverture du paiement...";
@@ -862,14 +807,6 @@ function buildPaymentButtonLabel(
 
   if (paymentState === "validated") {
     return "Paiement confirmé";
-  }
-
-  if (providerCode === "MAISHAPAY") {
-    return "Tester avec MaishaPay Sandbox";
-  }
-
-  if (providerCode === "OPTGATEWAY") {
-    return "Payer avec OPTGateway";
   }
 
   return "Payer mon abonnement";
