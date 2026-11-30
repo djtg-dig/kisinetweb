@@ -1313,6 +1313,12 @@ export type PaymentOrder = {
   businessState: "PENDING" | "CONFIRMED" | "REQUIRES_ADMIN_REVIEW";
 };
 
+export type PaymentOrderVerification = {
+  state: "NOT_INITIATED" | "LOCAL_STATUS" | "PENDING" | "CONFIRMED" | "REJECTED" | "TEMPORARILY_UNAVAILABLE" | "RATE_LIMITED" | "IN_PROGRESS";
+  message: string;
+  retryAfterSeconds?: number;
+};
+
 function normalizePaymentOrder(item: UnknownRecord): PaymentOrder {
   return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || ""), attemptState: normalizeAttemptState(item.attempt_state), businessState: normalizeBusinessState(item.business_state) };
 }
@@ -1346,6 +1352,23 @@ export async function getPaymentOrder(reference: string): Promise<PaymentOrder> 
 export async function initiatePaymentOrder(reference: string, input: { method?: string; phoneNumber?: string; operator?: string; cardProvider?: string }): Promise<PaymentOrder> {
   const data = await postJson<UnknownRecord>("/api/paiements/payment-orders/" + encodeURIComponent(reference) + "/initiate/", "Impossible d'initialiser le paiement.", { method: input.method, phone_number: input.phoneNumber, operator: input.operator, card_provider: input.cardProvider });
   return normalizePaymentOrder(data);
+}
+
+export async function refreshPaymentOrder(reference: string): Promise<{ order: PaymentOrder; verification: PaymentOrderVerification }> {
+  const data = await postJson<UnknownRecord>(
+    "/api/paiements/payment-orders/" + encodeURIComponent(reference) + "/refresh/",
+    "Impossible de vérifier le paiement.",
+    {},
+  );
+  const verification = getRecord(data.verification);
+  return {
+    order: normalizePaymentOrder(data),
+    verification: {
+      state: String(verification?.state || "TEMPORARILY_UNAVAILABLE") as PaymentOrderVerification["state"],
+      message: String(verification?.message || "Le paiement ne peut pas être vérifié pour le moment."),
+      ...(typeof verification?.retry_after_seconds === "number" ? { retryAfterSeconds: verification.retry_after_seconds } : {}),
+    },
+  };
 }
 
 /**

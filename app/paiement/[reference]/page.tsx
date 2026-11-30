@@ -9,6 +9,7 @@ import {
   getPaymentOrder,
   getSafePaymentCheckoutUrl,
   initiatePaymentOrder,
+  refreshPaymentOrder,
   type PaymentOrder,
 } from "@/lib/api";
 import {
@@ -80,9 +81,11 @@ export default function PaymentPage() {
     setPollStartedAt(Date.now());
     setPollingTimedOut(false);
     try {
-      await refreshStatus();
+      const result = await refreshPaymentOrder(reference);
+      setOrder(result.order);
+      setMessage(result.verification.message);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Impossible d'actualiser le statut.");
+      setMessage(error instanceof Error ? error.message : "Impossible de vérifier le paiement.");
     } finally {
       setIsRefreshing(false);
     }
@@ -198,7 +201,7 @@ export default function PaymentPage() {
               )}
               {shouldPollPaymentStatus(order.attemptState) && (
                 <Button className="mt-6 w-full" variant="secondary" onClick={() => void refreshManually()} disabled={isRefreshing}>
-                  {isRefreshing ? "Actualisation…" : "Actualiser le statut"}
+                  {isRefreshing ? "Vérification du paiement…" : "Actualiser le statut"}
                 </Button>
               )}
               {order.canInitiate && (

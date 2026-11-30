@@ -43,6 +43,8 @@ test("la page commune borne le polling et permet une actualisation manuelle", ()
 
   assert.match(paymentPage, /refreshManually/);
   assert.match(paymentPage, /Actualiser le statut/);
+  assert.match(paymentPage, /refreshPaymentOrder/);
+  assert.match(paymentPage, /Vérification du paiement…/);
   assert.match(paymentStatus, /PAYMENT_STATUS_POLL_TIMEOUT_MS = 120_000/);
   assert.match(paymentStatus, /PAYMENT_STATUS_POLL_INTERVAL_MS = 5_000/);
 });
