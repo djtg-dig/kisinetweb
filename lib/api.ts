@@ -1308,7 +1308,7 @@ export type PaymentOrder = {
   reference: string; kind: "SUBSCRIPTION" | "LICENSE" | "CREDIT_PURCHASE"; label: string;
   pharmacyName: string | null; pharmacyReference: string | null; subscriptionExpiresAt: string | null; amount: string; currency: string; status: string;
   providerStatus: string; paymentMode: "DIRECT" | "HOSTED"; methods: string[];
-  operators: string[]; cardNetworks: string[]; feeQuote: PaymentFeeQuote | null; canInitiate: boolean; checkoutUrl: string;
+  operators: string[]; cardNetworks: string[]; feeQuote: PaymentFeeQuote | null; confirmedPaymentAmounts: ConfirmedPaymentAmounts | null; feeNotice: string | null; canInitiate: boolean; checkoutUrl: string;
   attemptState: "NOT_INITIATED" | "SUBMITTING" | "ACCEPTED" | "UNKNOWN" | "REJECTED" | "CONFIRMED" | "CANCELLED";
   businessState: "PENDING" | "CONFIRMED" | "REQUIRES_ADMIN_REVIEW";
 };
@@ -1319,6 +1319,10 @@ export type PaymentFeeQuote = {
   applicationMode: "DEDUCT_FROM_GROSS" | "PROVIDER_ADDS";
 };
 
+export type ConfirmedPaymentAmounts = {
+  commercialAmount: string; maishapayFeeAmount: string; totalPaidAmount: string; currency: string;
+};
+
 export type PaymentOrderVerification = {
   state: "NOT_INITIATED" | "LOCAL_STATUS" | "PENDING" | "CONFIRMED" | "REJECTED" | "TEMPORARILY_UNAVAILABLE" | "RATE_LIMITED" | "IN_PROGRESS";
   message: string;
@@ -1326,7 +1330,7 @@ export type PaymentOrderVerification = {
 };
 
 function normalizePaymentOrder(item: UnknownRecord): PaymentOrder {
-  return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, pharmacyReference: getText(item.pharmacy_reference) || null, subscriptionExpiresAt: getText(item.subscription_expires_at) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], cardNetworks: Array.isArray(item.card_networks) ? item.card_networks.map(String) : [], feeQuote: normalizePaymentFeeQuote(getRecord(item.fee_quote)), canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || ""), attemptState: normalizeAttemptState(item.attempt_state), businessState: normalizeBusinessState(item.business_state) };
+  return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, pharmacyReference: getText(item.pharmacy_reference) || null, subscriptionExpiresAt: getText(item.subscription_expires_at) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], cardNetworks: Array.isArray(item.card_networks) ? item.card_networks.map(String) : [], feeQuote: normalizePaymentFeeQuote(getRecord(item.fee_quote)), confirmedPaymentAmounts: normalizeConfirmedPaymentAmounts(getRecord(item.confirmed_payment_amounts)), feeNotice: getText(item.fee_notice) || null, canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || ""), attemptState: normalizeAttemptState(item.attempt_state), businessState: normalizeBusinessState(item.business_state) };
 }
 
 function normalizePaymentFeeQuote(item: UnknownRecord | null): PaymentFeeQuote | null {
@@ -1334,6 +1338,16 @@ function normalizePaymentFeeQuote(item: UnknownRecord | null): PaymentFeeQuote |
   const applicationMode = String(item.application_mode || "");
   if (applicationMode !== "DEDUCT_FROM_GROSS" && applicationMode !== "PROVIDER_ADDS") return null;
   return { commercialAmount: String(item.commercial_amount || ""), feeRate: String(item.fee_rate || ""), clientFeeAmount: String(item.client_fee_amount || ""), grossPaidAmount: String(item.gross_paid_amount || ""), expectedNetAmount: String(item.expected_net_amount || ""), currency: String(item.currency || ""), applicationMode };
+}
+
+function normalizeConfirmedPaymentAmounts(item: UnknownRecord | null): ConfirmedPaymentAmounts | null {
+  if (!item) return null;
+  const commercialAmount = getText(item.commercial_amount);
+  const maishapayFeeAmount = getText(item.maishapay_fee_amount);
+  const totalPaidAmount = getText(item.total_paid_amount);
+  const currency = getText(item.currency);
+  if (!commercialAmount || !maishapayFeeAmount || !totalPaidAmount || !currency) return null;
+  return { commercialAmount, maishapayFeeAmount, totalPaidAmount, currency };
 }
 
 function normalizeAttemptState(value: unknown): PaymentOrder["attemptState"] {

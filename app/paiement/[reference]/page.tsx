@@ -9,7 +9,6 @@ import {
   getPaymentOrder,
   getSafePaymentCheckoutUrl,
   initiatePaymentOrder,
-  quotePaymentOrder,
   refreshPaymentOrder,
   type PaymentOrder,
 } from "@/lib/api";
@@ -27,7 +26,6 @@ export default function PaymentPage() {
   const [method, setMethod] = useState("MOBILE_MONEY");
   const [operator, setOperator] = useState("");
   const [cardProvider, setCardProvider] = useState("");
-  const [feeQuote, setFeeQuote] = useState<PaymentOrder["feeQuote"]>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -53,29 +51,11 @@ export default function PaymentPage() {
         setMethod(value.methods[0] || "HOSTED_CHECKOUT");
         setOperator(value.operators[0] || "");
         setCardProvider(value.cardNetworks[0] || "");
-        setFeeQuote(value.feeQuote);
       })
       .catch((error) => {
         setMessage(error instanceof Error ? error.message : "Paiement introuvable.");
       });
   }, [reference, refreshStatus]);
-
-  useEffect(() => {
-    if (!order || order.paymentMode !== "DIRECT" || !order.canInitiate) return;
-    const network = method === "MOBILE_MONEY" ? operator : cardProvider;
-    if (!network) {
-      setFeeQuote(null);
-      return;
-    }
-    let active = true;
-    quotePaymentOrder(order.reference, {
-      method: method === "CARD" ? "CARD" : "MOBILE_MONEY",
-      ...(method === "MOBILE_MONEY" ? { operator } : { cardProvider }),
-    })
-      .then((quote) => { if (active) setFeeQuote(quote); })
-      .catch((error) => { if (active) setMessage(error instanceof Error ? error.message : "Impossible de calculer les frais."); });
-    return () => { active = false; };
-  }, [order, method, operator, cardProvider]);
 
   useEffect(() => {
     if (!order || !shouldPollPaymentStatus(order.attemptState)) {
@@ -137,7 +117,6 @@ export default function PaymentPage() {
         cardProvider,
       });
       setOrder(next);
-      setFeeQuote(next.feeQuote);
       setPollStartedAt(shouldPollPaymentStatus(next.attemptState) ? Date.now() : null);
       setPollingTimedOut(false);
 
@@ -173,18 +152,11 @@ export default function PaymentPage() {
                   <dd className="font-semibold text-app-text">{order.label}</dd>
                 </div>
                 <div>
-                  <dt className="text-app-muted">Montant commercial</dt>
+                  <dt className="text-app-muted">Prix commercial</dt>
                   <dd className="text-xl font-bold text-app-text">
                     {order.amount} {order.currency}
                   </dd>
                 </div>
-                {order.paymentMode === "DIRECT" && feeQuote && (
-                  <>
-                    <div><dt className="text-app-muted">Taux de frais</dt><dd className="font-semibold text-app-text">{feeQuote.feeRate} %</dd></div>
-                    <div><dt className="text-app-muted">Frais de transaction</dt><dd className="font-semibold text-app-text">{feeQuote.clientFeeAmount} {feeQuote.currency}</dd></div>
-                    <div><dt className="text-app-muted">Total à payer</dt><dd className="text-xl font-bold text-app-text">{feeQuote.grossPaidAmount} {feeQuote.currency}</dd></div>
-                  </>
-                )}
                 <div>
                   <dt className="text-app-muted">Statut</dt>
                   <dd className="font-semibold text-app-text">
@@ -240,7 +212,7 @@ export default function PaymentPage() {
                       ))}
                     </select>
                   )}
-                  <p className="text-sm text-app-muted">Les frais de transaction sont à votre charge.</p>
+                  {order.feeNotice && <p className="text-sm text-app-muted">{order.feeNotice}</p>}
                 </div>
               )}
               {shouldPollPaymentStatus(order.attemptState) && (
@@ -255,19 +227,33 @@ export default function PaymentPage() {
                     : order.paymentMode === "HOSTED" ? "Continuer vers le paiement" : "Payer maintenant"}
                 </Button>
               )}
-              {order.businessState === "CONFIRMED" && (
+              {(order.businessState === "CONFIRMED" || order.providerStatus === "SUCCEEDED") && (
                 <section className="mt-6 rounded-md border border-app-border bg-app-surface p-4 text-sm text-app-muted">
-                  <p className="font-semibold text-app-text">Paiement effectué avec succès.</p>
+                  <p className="font-semibold text-app-text">
+                    {order.businessState === "CONFIRMED" ? "Paiement effectué avec succès." : "Paiement confirmé."}
+                  </p>
                   <dl className="mt-3 grid gap-2">
                     <div><dt className="inline">Référence : </dt><dd className="inline font-medium text-app-text">{order.reference}</dd></div>
-                    <div><dt className="inline">Montant payé : </dt><dd className="inline font-medium text-app-text">{order.amount} {order.currency}</dd></div>
+                    {order.confirmedPaymentAmounts ? (
+                      <>
+                        <div><dt className="inline">Prix commercial : </dt><dd className="inline font-medium text-app-text">{order.confirmedPaymentAmounts.commercialAmount} {order.confirmedPaymentAmounts.currency}</dd></div>
+                        <div><dt className="inline">Frais MaishaPay réellement constatés : </dt><dd className="inline font-medium text-app-text">{order.confirmedPaymentAmounts.maishapayFeeAmount} {order.confirmedPaymentAmounts.currency}</dd></div>
+                        <div><dt className="inline">Total payé : </dt><dd className="inline font-medium text-app-text">{order.confirmedPaymentAmounts.totalPaidAmount} {order.confirmedPaymentAmounts.currency}</dd></div>
+                      </>
+                    ) : (
+                      <div><dt className="inline">Montants constatés : </dt><dd className="inline font-medium text-app-text">indisponibles</dd></div>
+                    )}
                     <div><dt className="inline">Forfait acheté : </dt><dd className="inline font-medium text-app-text">{order.label}</dd></div>
                     {order.pharmacyName && <div><dt className="inline">Pharmacie : </dt><dd className="inline font-medium text-app-text">{order.pharmacyName}</dd></div>}
                     {order.subscriptionExpiresAt && <div><dt className="inline">Expiration : </dt><dd className="inline font-medium text-app-text">{new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(order.subscriptionExpiresAt))}</dd></div>}
                   </dl>
-                  <LinkButton href={paymentSuccessDestination(order)} className="mt-5 w-full">
-                    {order.kind === "SUBSCRIPTION" ? "Retour au tableau de bord" : "Retourner vers mes licences"}
-                  </LinkButton>
+                  {order.businessState === "CONFIRMED" ? (
+                    <LinkButton href={paymentSuccessDestination(order)} className="mt-5 w-full">
+                      {order.kind === "SUBSCRIPTION" ? "Retour au tableau de bord" : "Retourner vers mes licences"}
+                    </LinkButton>
+                  ) : (
+                    <p className="mt-4">L’activation nécessite encore une vérification administrative.</p>
+                  )}
                 </section>
               )}
             </>
