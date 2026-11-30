@@ -871,7 +871,7 @@ function LicenseModal({
               Votre licence actuelle ne permet pas de créer une pharmacie supplémentaire.
             </p>
             <p className="mt-3 text-sm leading-6 text-app-muted">
-              Choisissez une licence disponible. Le paiement est sécurisé par OPTGateway et utilise Mobile Money uniquement.
+              Choisissez une licence disponible. Le paiement est sécurisé et utilise Mobile Money uniquement.
             </p>
             <div className="mt-5 space-y-3">
               {plansLoading && <p className="text-sm text-app-muted">Chargement des licences...</p>}

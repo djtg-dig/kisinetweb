@@ -1212,11 +1212,11 @@ export function getSafeOPTGatewayCheckoutUrl(value: string): string {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.hostname !== "pay.optgateway.com" || url.username || url.password) {
-      throw new Error("URL de paiement OPTGateway inattendue.");
+      throw new Error("URL de paiement sécurisée inattendue.");
     }
     return url.toString();
   } catch {
-    throw new Error("URL de paiement OPTGateway invalide.");
+    throw new Error("URL de paiement sécurisée invalide.");
   }
 }
 
@@ -1224,11 +1224,11 @@ export function getSafeMaishaPayPaymentPage(value: string): string {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.hostname !== "marchand.maishapay.online" || url.username || url.password) {
-      throw new Error("URL de paiement MaishaPay inattendue.");
+      throw new Error("URL de paiement sécurisée inattendue.");
     }
     return url.toString();
   } catch {
-    throw new Error("URL de paiement MaishaPay invalide.");
+    throw new Error("URL de paiement sécurisée invalide.");
   }
 }
 
@@ -1296,7 +1296,7 @@ export async function createUserLicensePurchase(planCode: string, idempotencyKey
   });
   const purchase = normalizeUserLicensePurchase(data);
   if (providerCode === "OPTGATEWAY" && !purchase.checkoutUrl) {
-    throw new Error("Le checkout OPTGateway n'a pas été fourni par le backend.");
+    throw new Error("La page de paiement sécurisée n'a pas été fournie par le serveur.");
   }
   return purchase;
 }

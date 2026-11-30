@@ -318,10 +318,10 @@ export async function createCreditPurchase(
 ): Promise<CreditPurchase | CreditPurchasePaymentInitiation> {
   const providerCode = payload.providerCode;
   if (providerCode === "PAWAPAY" && (!payload.country || !payload.phoneNumber || !payload.operator)) {
-    throw new Error("Le pays, l'opérateur et le numéro Mobile Money sont requis pour pawaPay.");
+    throw new Error("Le pays, l'opérateur et le numéro Mobile Money sont requis.");
   }
   if (providerCode === "OPTGATEWAY" && !payload.country) {
-    throw new Error("Le pays est requis pour OPTGateway.");
+    throw new Error("Le pays est requis pour ce paiement.");
   }
   if (!providerCode && !payload.paymentReference) {
     throw new Error("La référence du paiement confirmé est requise.");

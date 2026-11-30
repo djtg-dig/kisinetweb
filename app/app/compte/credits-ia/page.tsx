@@ -19,6 +19,11 @@ import { getUserPharmacies, type PharmacySummary } from "@/lib/api";
 import { getCreditLedgerDisplay } from "@/lib/credit-ledger-display";
 
 const PAWAPAY_OPERATORS = ["AIRTEL_COD", "ORANGE_COD", "VODACOM_MPESA_COD"] as const;
+const PAYMENT_OPERATOR_LABELS: Record<(typeof PAWAPAY_OPERATORS)[number], string> = {
+  AIRTEL_COD: "Airtel Money",
+  ORANGE_COD: "Orange Money",
+  VODACOM_MPESA_COD: "M-Pesa",
+};
 const pawapayEnabled = process.env.NEXT_PUBLIC_PAWAPAY_ENABLED === "true";
 const optgatewayEnabled = process.env.NEXT_PUBLIC_OPTGATEWAY_ENABLED === "true";
 
@@ -60,7 +65,7 @@ export default function PersonalAiCreditsPage() {
         packId: Number(selectedPack), providerCode: "PAWAPAY", country: "CD", phoneNumber, operator,
       });
       if (!("paymentReference" in initiated)) {
-        throw new Error("Réponse d'initiation pawaPay inattendue.");
+        throw new Error("Réponse d'initiation du paiement inattendue.");
       }
       setPaymentMessage(`Demande ${initiated.paymentReference} en attente (${initiated.status}). Confirmez sur votre téléphone. Vos crédits apparaîtront seulement après confirmation du backend.`);
     } catch (reason) {
@@ -111,17 +116,17 @@ export default function PersonalAiCreditsPage() {
               <h3 className="font-semibold text-app-text">Acheter par Mobile Money</h3>
               <label className="text-sm text-app-text">Pharmacie autorisée<select required value={selectedPharmacy} onChange={(event) => setSelectedPharmacy(event.target.value)} className="mt-1 block w-full rounded border border-app-border bg-app-card p-2"><option value="">Sélectionnez une pharmacie</option>{pharmacies.map((pharmacy) => <option key={pharmacy.id} value={pharmacy.id}>{pharmacy.name}</option>)}</select></label>
               <label className="text-sm text-app-text">Pack<select required value={selectedPack} onChange={(event) => setSelectedPack(event.target.value)} className="mt-1 block w-full rounded border border-app-border bg-app-card p-2">{packs.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} — {pack.creditAmount} crédits</option>)}</select></label>
-              <label className="text-sm text-app-text">Opérateur<select value={operator} onChange={(event) => setOperator(event.target.value as typeof operator)} className="mt-1 block w-full rounded border border-app-border bg-app-card p-2">{PAWAPAY_OPERATORS.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+              <label className="text-sm text-app-text">Opérateur<select value={operator} onChange={(event) => setOperator(event.target.value as typeof operator)} className="mt-1 block w-full rounded border border-app-border bg-app-card p-2">{PAWAPAY_OPERATORS.map((item) => <option key={item} value={item}>{PAYMENT_OPERATOR_LABELS[item]}</option>)}</select></label>
               <label className="text-sm text-app-text">Numéro Mobile Money<input required inputMode="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} className="mt-1 block w-full rounded border border-app-border bg-app-card p-2" placeholder="243…" /></label>
               <button type="submit" disabled={isSubmitting || !selectedPharmacy || !selectedPack} className="rounded bg-primary-700 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? "Initiation…" : "Payer par Mobile Money"}</button>
               {paymentMessage && <p className="text-sm text-app-muted" role="status">{paymentMessage}</p>}
             </form>}
             {optgatewayEnabled && <form className="mt-6 grid gap-4 border-t border-app-border pt-5" onSubmit={submitOPTGatewayPurchase}>
-              <h3 className="font-semibold text-app-text">Payer avec OPTGateway</h3>
+              <h3 className="font-semibold text-app-text">Paiement sécurisé</h3>
               <label className="text-sm text-app-text">Pharmacie autorisée<select required value={selectedPharmacy} onChange={(event) => setSelectedPharmacy(event.target.value)} className="mt-1 block w-full rounded border border-app-border bg-app-card p-2"><option value="">Sélectionnez une pharmacie</option>{pharmacies.map((pharmacy) => <option key={pharmacy.id} value={pharmacy.id}>{pharmacy.name}</option>)}</select></label>
               <label className="text-sm text-app-text">Pack<select required value={selectedPack} onChange={(event) => setSelectedPack(event.target.value)} className="mt-1 block w-full rounded border border-app-border bg-app-card p-2">{packs.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} — {pack.creditAmount} crédits</option>)}</select></label>
               <p className="text-sm text-app-muted">Vous choisirez votre moyen de paiement sur la page sécurisée. Les crédits seront ajoutés uniquement après confirmation du backend.</p>
-              <button type="submit" disabled={isSubmitting || !selectedPharmacy || !selectedPack} className="rounded bg-primary-700 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? "Initiation…" : "Continuer vers OPTGateway"}</button>
+              <button type="submit" disabled={isSubmitting || !selectedPharmacy || !selectedPack} className="rounded bg-primary-700 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{isSubmitting ? "Initiation…" : "Continuer vers le paiement"}</button>
               {paymentMessage && <p className="text-sm text-app-muted" role="status">{paymentMessage}</p>}
             </form>}
             {!pawapayEnabled && !optgatewayEnabled && <p className="mt-5 text-sm text-app-muted">Le paiement en ligne est indisponible dans cet environnement.</p>}

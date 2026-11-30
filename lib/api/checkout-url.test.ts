@@ -13,7 +13,7 @@ test("accepte uniquement une URL HTTPS OPTGateway", () => {
 test("refuse une URL de checkout inattendue", () => {
   assert.throws(
     () => getSafeOPTGatewayCheckoutUrl("https://evil.example/pay"),
-    /URL de paiement OPTGateway invalide/,
+    /URL de paiement sécurisée invalide/,
   );
 });
 
@@ -24,6 +24,6 @@ test("accepte uniquement la page HTTPS hébergée MaishaPay", () => {
   );
   assert.throws(
     () => getSafeMaishaPayPaymentPage("https://marchand.maishapay.online.evil.test/pay"),
-    /URL de paiement MaishaPay invalide/,
+    /URL de paiement sécurisée invalide/,
   );
 });

@@ -28,7 +28,7 @@ export function PayInProviderSelector({
   onPhoneNumberChange: (phoneNumber: string) => void;
   onProviderChange: (provider: PayInProviderCode) => void;
 }) {
-  const providerLabel = providerCode === "MAISHAPAY" ? "MaishaPay Sandbox" : "OPTGateway";
+  const providerLabel = providerCode === "MAISHAPAY" ? "Paiement direct sécurisé" : "Paiement sur une page sécurisée";
 
   return (
     <fieldset
@@ -36,15 +36,14 @@ export function PayInProviderSelector({
       className="mb-5 rounded-lg border border-app-border bg-app-card p-5 shadow-sm"
     >
       <legend className="px-2 text-base font-bold text-app-text">
-        Fournisseur de paiement
+        Mode de paiement
       </legend>
       <p className="text-sm leading-6 text-app-muted">
-        OPTGateway reste le choix par défaut. MaishaPay est disponible ici uniquement en
-        environnement de développement Sandbox.
+        Choisissez le mode de paiement sécurisé qui vous convient.
       </p>
 
       <p className="mt-3 rounded-md border border-primary-100 bg-primary-50 px-4 py-3 text-sm text-app-text">
-        Fournisseur sélectionné :{" "}
+        Mode sélectionné :{" "}
         <strong data-testid="selected-pay-in-provider">{providerLabel}</strong>
       </p>
 
@@ -64,7 +63,7 @@ export function PayInProviderSelector({
             onChange={() => onProviderChange("OPTGATEWAY")}
             className="mr-2"
           />
-          OPTGateway
+          Paiement sur une page sécurisée
         </label>
         <label
           className={`cursor-pointer rounded-lg border p-4 text-sm font-semibold transition ${
@@ -81,14 +80,14 @@ export function PayInProviderSelector({
             onChange={() => onProviderChange("MAISHAPAY")}
             className="mr-2"
           />
-          MaishaPay Sandbox
+          Paiement direct sécurisé
         </label>
       </div>
 
       {providerCode === "MAISHAPAY" && (
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="grid gap-2 text-sm font-semibold text-app-text">
-            Moyen de paiement MaishaPay
+            Moyen de paiement
             <select
               data-testid="maishapay-channel"
               value={channel}
@@ -101,7 +100,7 @@ export function PayInProviderSelector({
           </label>
 
           <label className="grid gap-2 text-sm font-semibold text-app-text">
-            Numéro de test
+            Numéro Mobile Money
             <input
               data-testid="maishapay-phone"
               type="tel"

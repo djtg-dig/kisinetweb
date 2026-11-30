@@ -195,7 +195,7 @@ export default function PaymentPage() {
                     >
                       {order.operators.map((value) => (
                         <option key={value} value={value}>
-                          {value}
+                          {paymentOperatorLabel(value)}
                         </option>
                       ))}
                     </select>
@@ -237,7 +237,7 @@ export default function PaymentPage() {
                     {order.confirmedPaymentAmounts ? (
                       <>
                         <div><dt className="inline">Prix commercial : </dt><dd className="inline font-medium text-app-text">{order.confirmedPaymentAmounts.commercialAmount} {order.confirmedPaymentAmounts.currency}</dd></div>
-                        <div><dt className="inline">Frais MaishaPay réellement constatés : </dt><dd className="inline font-medium text-app-text">{order.confirmedPaymentAmounts.maishapayFeeAmount} {order.confirmedPaymentAmounts.currency}</dd></div>
+                        <div><dt className="inline">Frais de transaction : </dt><dd className="inline font-medium text-app-text">{order.confirmedPaymentAmounts.maishapayFeeAmount} {order.confirmedPaymentAmounts.currency}</dd></div>
                         <div><dt className="inline">Total payé : </dt><dd className="inline font-medium text-app-text">{order.confirmedPaymentAmounts.totalPaidAmount} {order.confirmedPaymentAmounts.currency}</dd></div>
                       </>
                     ) : (
@@ -273,4 +273,17 @@ export default function PaymentPage() {
 
 function isInternationalPhoneNumber(value: string) {
   return /^\+[1-9]\d{7,14}$/.test(value.trim());
+}
+
+function paymentOperatorLabel(value: string) {
+  const labels: Record<string, string> = {
+    AIRTEL: "Airtel Money",
+    AIRTEL_COD: "Airtel Money",
+    MPESA: "M-Pesa",
+    ORANGE: "Orange Money",
+    ORANGE_COD: "Orange Money",
+    VODACOM_MPESA: "M-Pesa",
+    VODACOM_MPESA_COD: "M-Pesa",
+  };
+  return labels[value] || value;
 }

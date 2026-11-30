@@ -49,19 +49,36 @@ test("la page commune borne le polling et permet une actualisation manuelle", ()
   assert.match(paymentStatus, /PAYMENT_STATUS_POLL_INTERVAL_MS = 5_000/);
 });
 
-test("la page commune affiche uniquement les montants MaishaPay confirmés", () => {
+test("la page commune affiche les montants confirmés sans nommer le prestataire", () => {
   const paymentPage = source("app", "paiement", "[reference]", "page.tsx");
   const api = source("lib", "api.ts");
 
   assert.doesNotMatch(paymentPage, /quotePaymentOrder/);
   assert.match(paymentPage, /feeNotice/);
   assert.match(paymentPage, /Prix commercial/);
-  assert.match(paymentPage, /Frais MaishaPay réellement constatés/);
+  assert.match(paymentPage, /Frais de transaction/);
+  assert.doesNotMatch(paymentPage, /MaishaPay|OPTGateway|pawaPay/);
+  assert.match(paymentPage, /Orange Money/);
+  assert.match(paymentPage, /Airtel Money/);
+  assert.match(paymentPage, /M-Pesa/);
   assert.match(paymentPage, /Total payé/);
   assert.match(paymentPage, /confirmedPaymentAmounts/);
   assert.match(paymentPage, /cardNetworks/);
   assert.match(api, /confirmed_payment_amounts/);
   assert.match(api, /ConfirmedPaymentAmounts/);
+});
+
+test("les écrans client d'achat ne présentent pas les agrégateurs techniques", () => {
+  const creditsPage = source("app", "app", "compte", "credits-ia", "page.tsx");
+  const pharmacyPage = source("app", "app", "pharmacies", "create", "page.tsx");
+  const providerSelector = source("components", "pricing", "pay-in-provider-selector.tsx");
+
+  assert.doesNotMatch(creditsPage, /Payer avec OPTGateway|Continuer vers OPTGateway|initiation pawaPay/);
+  assert.match(creditsPage, /Orange Money/);
+  assert.doesNotMatch(pharmacyPage, /sécurisé par OPTGateway/);
+  assert.doesNotMatch(providerSelector, /MaishaPay Sandbox|OPTGateway reste|Moyen de paiement MaishaPay/);
+  assert.match(providerSelector, /Mode de paiement/);
+  assert.match(providerSelector, /Paiement direct sécurisé/);
 });
 
 test("la vérification d'abonnement explique une restriction ou réouvre une commande existante", () => {
