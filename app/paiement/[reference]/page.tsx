@@ -9,6 +9,7 @@ import {
   getPaymentOrder,
   getSafePaymentCheckoutUrl,
   initiatePaymentOrder,
+  quotePaymentOrder,
   refreshPaymentOrder,
   type PaymentOrder,
 } from "@/lib/api";
@@ -25,6 +26,8 @@ export default function PaymentPage() {
   const [order, setOrder] = useState<PaymentOrder | null>(null);
   const [method, setMethod] = useState("MOBILE_MONEY");
   const [operator, setOperator] = useState("");
+  const [cardProvider, setCardProvider] = useState("");
+  const [feeQuote, setFeeQuote] = useState<PaymentOrder["feeQuote"]>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,11 +52,30 @@ export default function PaymentPage() {
         setOrder(value);
         setMethod(value.methods[0] || "HOSTED_CHECKOUT");
         setOperator(value.operators[0] || "");
+        setCardProvider(value.cardNetworks[0] || "");
+        setFeeQuote(value.feeQuote);
       })
       .catch((error) => {
         setMessage(error instanceof Error ? error.message : "Paiement introuvable.");
       });
   }, [reference, refreshStatus]);
+
+  useEffect(() => {
+    if (!order || order.paymentMode !== "DIRECT" || !order.canInitiate) return;
+    const network = method === "MOBILE_MONEY" ? operator : cardProvider;
+    if (!network) {
+      setFeeQuote(null);
+      return;
+    }
+    let active = true;
+    quotePaymentOrder(order.reference, {
+      method: method === "CARD" ? "CARD" : "MOBILE_MONEY",
+      ...(method === "MOBILE_MONEY" ? { operator } : { cardProvider }),
+    })
+      .then((quote) => { if (active) setFeeQuote(quote); })
+      .catch((error) => { if (active) setMessage(error instanceof Error ? error.message : "Impossible de calculer les frais."); });
+    return () => { active = false; };
+  }, [order, method, operator, cardProvider]);
 
   useEffect(() => {
     if (!order || !shouldPollPaymentStatus(order.attemptState)) {
@@ -97,9 +119,9 @@ export default function PaymentPage() {
 
     if (
       order.paymentMode === "DIRECT" &&
-      (!isInternationalPhoneNumber(phoneNumber) || (method === "MOBILE_MONEY" && !operator))
+      (!isInternationalPhoneNumber(phoneNumber) || (method === "MOBILE_MONEY" && !operator) || (method === "CARD" && !cardProvider))
     ) {
-      setMessage("Indiquez un numéro international valide et un opérateur.");
+      setMessage("Indiquez un numéro international valide et le moyen de paiement sélectionné.");
       return;
     }
 
@@ -112,9 +134,10 @@ export default function PaymentPage() {
         method,
         phoneNumber,
         operator,
-        cardProvider: "VISA",
+        cardProvider,
       });
       setOrder(next);
+      setFeeQuote(next.feeQuote);
       setPollStartedAt(shouldPollPaymentStatus(next.attemptState) ? Date.now() : null);
       setPollingTimedOut(false);
 
@@ -150,11 +173,18 @@ export default function PaymentPage() {
                   <dd className="font-semibold text-app-text">{order.label}</dd>
                 </div>
                 <div>
-                  <dt className="text-app-muted">Montant</dt>
+                  <dt className="text-app-muted">Montant commercial</dt>
                   <dd className="text-xl font-bold text-app-text">
                     {order.amount} {order.currency}
                   </dd>
                 </div>
+                {order.paymentMode === "DIRECT" && feeQuote && (
+                  <>
+                    <div><dt className="text-app-muted">Taux de frais</dt><dd className="font-semibold text-app-text">{feeQuote.feeRate} %</dd></div>
+                    <div><dt className="text-app-muted">Frais de transaction</dt><dd className="font-semibold text-app-text">{feeQuote.clientFeeAmount} {feeQuote.currency}</dd></div>
+                    <div><dt className="text-app-muted">Total à payer</dt><dd className="text-xl font-bold text-app-text">{feeQuote.grossPaidAmount} {feeQuote.currency}</dd></div>
+                  </>
+                )}
                 <div>
                   <dt className="text-app-muted">Statut</dt>
                   <dd className="font-semibold text-app-text">
@@ -198,6 +228,19 @@ export default function PaymentPage() {
                       ))}
                     </select>
                   )}
+                  {method === "CARD" && (
+                    <select
+                      value={cardProvider}
+                      onChange={(event) => setCardProvider(event.target.value)}
+                      className="rounded-md border border-app-border bg-app-background px-3 py-2"
+                    >
+                      <option value="">Réseau de carte</option>
+                      {order.cardNetworks.map((value) => (
+                        <option key={value} value={value}>{value}</option>
+                      ))}
+                    </select>
+                  )}
+                  <p className="text-sm text-app-muted">Les frais de transaction sont à votre charge.</p>
                 </div>
               )}
               {shouldPollPaymentStatus(order.attemptState) && (

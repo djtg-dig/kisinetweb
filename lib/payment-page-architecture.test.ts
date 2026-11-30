@@ -49,6 +49,19 @@ test("la page commune borne le polling et permet une actualisation manuelle", ()
   assert.match(paymentStatus, /PAYMENT_STATUS_POLL_INTERVAL_MS = 5_000/);
 });
 
+test("la page commune demande et affiche le devis PayIn serveur avant le paiement", () => {
+  const paymentPage = source("app", "paiement", "[reference]", "page.tsx");
+  const api = source("lib", "api.ts");
+
+  assert.match(paymentPage, /quotePaymentOrder/);
+  assert.match(paymentPage, /Les frais de transaction sont à votre charge/);
+  assert.match(paymentPage, /Montant commercial/);
+  assert.match(paymentPage, /Total à payer/);
+  assert.match(paymentPage, /cardNetworks/);
+  assert.match(api, /payment-orders.*quote/);
+  assert.match(api, /PaymentFeeQuote/);
+});
+
 test("la vérification d'abonnement explique une restriction ou réouvre une commande existante", () => {
   const subscriptionPage = source("app", "tarifs", "[name]", "page-client.tsx");
 
