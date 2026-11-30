@@ -1306,7 +1306,7 @@ export const createOPTGatewayUserLicensePurchase = (planCode: string, idempotenc
 
 export type PaymentOrder = {
   reference: string; kind: "SUBSCRIPTION" | "LICENSE" | "CREDIT_PURCHASE"; label: string;
-  pharmacyName: string | null; amount: string; currency: string; status: string;
+  pharmacyName: string | null; pharmacyReference: string | null; subscriptionExpiresAt: string | null; amount: string; currency: string; status: string;
   providerStatus: string; paymentMode: "DIRECT" | "HOSTED"; methods: string[];
   operators: string[]; canInitiate: boolean; checkoutUrl: string;
   attemptState: "NOT_INITIATED" | "SUBMITTING" | "ACCEPTED" | "UNKNOWN" | "REJECTED" | "CONFIRMED" | "CANCELLED";
@@ -1320,7 +1320,7 @@ export type PaymentOrderVerification = {
 };
 
 function normalizePaymentOrder(item: UnknownRecord): PaymentOrder {
-  return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || ""), attemptState: normalizeAttemptState(item.attempt_state), businessState: normalizeBusinessState(item.business_state) };
+  return { reference: String(item.reference || ""), kind: String(item.kind || "SUBSCRIPTION") as PaymentOrder["kind"], label: String(item.label || "Paiement Kisinet"), pharmacyName: getText(item.pharmacy_name) || null, pharmacyReference: getText(item.pharmacy_reference) || null, subscriptionExpiresAt: getText(item.subscription_expires_at) || null, amount: String(item.amount || ""), currency: String(item.currency || ""), status: String(item.status || ""), providerStatus: String(item.provider_status || "NOT_INITIATED"), paymentMode: item.payment_mode === "DIRECT" ? "DIRECT" : "HOSTED", methods: Array.isArray(item.methods) ? item.methods.map(String) : [], operators: Array.isArray(item.operators) ? item.operators.map(String) : [], canInitiate: Boolean(item.can_initiate), checkoutUrl: String(item.checkout_url || ""), attemptState: normalizeAttemptState(item.attempt_state), businessState: normalizeBusinessState(item.business_state) };
 }
 
 function normalizeAttemptState(value: unknown): PaymentOrder["attemptState"] {

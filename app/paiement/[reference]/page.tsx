@@ -15,6 +15,7 @@ import {
 import {
   nextPaymentStatusPollDelay,
   paymentAttemptMessage,
+  paymentSuccessDestination,
   paymentStatusLabel,
   shouldPollPaymentStatus,
 } from "@/lib/payment-order-status";
@@ -212,9 +213,19 @@ export default function PaymentPage() {
                 </Button>
               )}
               {order.businessState === "CONFIRMED" && (
-                <LinkButton href={order.kind === "SUBSCRIPTION" ? "/app/pharmacies" : "/app/profile"} className="mt-6 w-full">
-                  {order.kind === "SUBSCRIPTION" ? "Retourner vers ma pharmacie" : "Retourner vers mon compte"}
-                </LinkButton>
+                <section className="mt-6 rounded-md border border-app-border bg-app-surface p-4 text-sm text-app-muted">
+                  <p className="font-semibold text-app-text">Paiement effectué avec succès.</p>
+                  <dl className="mt-3 grid gap-2">
+                    <div><dt className="inline">Référence : </dt><dd className="inline font-medium text-app-text">{order.reference}</dd></div>
+                    <div><dt className="inline">Montant payé : </dt><dd className="inline font-medium text-app-text">{order.amount} {order.currency}</dd></div>
+                    <div><dt className="inline">Forfait acheté : </dt><dd className="inline font-medium text-app-text">{order.label}</dd></div>
+                    {order.pharmacyName && <div><dt className="inline">Pharmacie : </dt><dd className="inline font-medium text-app-text">{order.pharmacyName}</dd></div>}
+                    {order.subscriptionExpiresAt && <div><dt className="inline">Expiration : </dt><dd className="inline font-medium text-app-text">{new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(order.subscriptionExpiresAt))}</dd></div>}
+                  </dl>
+                  <LinkButton href={paymentSuccessDestination(order)} className="mt-5 w-full">
+                    {order.kind === "SUBSCRIPTION" ? "Retour au tableau de bord" : "Retourner vers mes licences"}
+                  </LinkButton>
+                </section>
               )}
             </>
           ) : (

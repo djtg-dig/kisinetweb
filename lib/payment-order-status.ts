@@ -48,3 +48,11 @@ export function paymentAttemptMessage(order: PaymentOrder) {
       return "Paiement non initié.";
   }
 }
+
+export function paymentSuccessDestination(order: PaymentOrder) {
+  if ((order.kind === "SUBSCRIPTION" || order.kind === "CREDIT_PURCHASE") && order.pharmacyReference) {
+    return "/app/pharmacies/" + encodeURIComponent(order.pharmacyReference) + "/dashboard";
+  }
+  if (order.kind === "LICENSE") return "/app/compte/licence";
+  return "/app/compte";
+}
