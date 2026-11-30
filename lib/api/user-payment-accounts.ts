@@ -39,6 +39,17 @@ export type ReferralWithdrawalQuote = {
   feeAmount: string;
   minimumAmount: string;
   maximumAmount: string | null;
+  walletCurrency: string;
+  feeCurrency: string;
+  payoutCurrency: string;
+  conversionAvailable: boolean;
+  conversionStatus: string;
+};
+
+export type WithdrawalAccountOptions = {
+  accounts: UserPaymentAccount[];
+  providers: MobileMoneyProvider[];
+  providersError: string;
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -55,6 +66,38 @@ export async function getUserPaymentAccounts(): Promise<UserPaymentAccount[]> {
   const rows = Array.isArray(data) ? data : getRows(data);
 
   return rows.map(normalizeUserPaymentAccount).filter((account) => account.id > 0);
+}
+
+/**
+ * Loads the user-owned accounts independently from the public provider list.
+ * An existing account remains usable when the provider catalogue is temporarily
+ * unavailable; only an account-list failure blocks withdrawal-account use.
+ */
+export async function getWithdrawalAccountOptions(
+  fallbackProviders: MobileMoneyProvider[] = [],
+): Promise<WithdrawalAccountOptions> {
+  const [accountsResult, providersResult] = await Promise.allSettled([
+    getUserPaymentAccounts(),
+    getMobileMoneyProviders(),
+  ]);
+
+  if (accountsResult.status === "rejected") {
+    throw accountsResult.reason;
+  }
+
+  if (providersResult.status === "fulfilled") {
+    return {
+      accounts: accountsResult.value,
+      providers: providersResult.value,
+      providersError: "",
+    };
+  }
+
+  return {
+    accounts: accountsResult.value,
+    providers: fallbackProviders,
+    providersError: "La liste des opérateurs Mobile Money est temporairement indisponible. Vos comptes enregistrés restent accessibles.",
+  };
 }
 
 export async function createUserPaymentAccount(
@@ -115,6 +158,11 @@ export async function getReferralWithdrawalQuote(input: {
     feeAmount: asText(record?.fee_amount),
     minimumAmount: asText(record?.minimum_amount),
     maximumAmount: record?.maximum_amount == null ? null : asText(record.maximum_amount),
+    walletCurrency: asText(record?.wallet_currency) || "USD",
+    feeCurrency: asText(record?.fee_currency) || "USD",
+    payoutCurrency: asText(record?.payout_currency) || "USD",
+    conversionAvailable: Boolean(record?.conversion_available),
+    conversionStatus: asText(record?.conversion_status) || "UNAVAILABLE",
   };
 }
 
@@ -210,6 +258,10 @@ async function fetchJson<T>(path: string, init: RequestInit = {}): Promise<T> {
       throw new ApiAuthError();
     }
     throw new Error(getErrorMessage(data, "Impossible de gérer les comptes de retrait."));
+  }
+
+  if (text.trim() && data === null) {
+    throw new Error("La réponse du serveur pour les comptes de retrait est invalide.");
   }
 
   return data as T;

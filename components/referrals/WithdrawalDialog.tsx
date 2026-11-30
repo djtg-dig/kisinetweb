@@ -42,6 +42,7 @@ type WithdrawalDialogProps = {
   providers: MobileMoneyProvider[];
   accountsState: "loading" | "ready" | "error";
   accountsError: string;
+  providersError: string;
   onRetryAccounts: () => void;
   onCreateAccount: (input: CreatePaymentAccountInput) => Promise<UserPaymentAccount>;
   onConfirm: (input: { quoteToken: string; userPaymentAccountId: number }) => void;
@@ -57,6 +58,7 @@ export function WithdrawalDialog({
   providers,
   accountsState,
   accountsError,
+  providersError,
   onRetryAccounts,
   onCreateAccount,
   onConfirm,
@@ -123,7 +125,7 @@ export function WithdrawalDialog({
     try {
       setQuote(await getReferralWithdrawalQuote({
         amount: amountNumber.toFixed(2),
-        currency: currentWallet.currency,
+        currency: "USD",
         country,
         userPaymentAccountId: selectedAccount.id,
       }));
@@ -158,7 +160,7 @@ export function WithdrawalDialog({
       {quote ? (
         <section className="space-y-5">
           <p className="text-sm leading-6 text-app-muted">Votre demande sera transmise à Carri Business pour traitement. Vous serez informé lorsque le transfert sera effectué.</p>
-          <WithdrawalSummary quote={quote} currency={wallet.currency} account={selectedAccount} provider={provider} />
+          <WithdrawalSummary quote={quote} account={selectedAccount} provider={provider} />
           {message && <Alert message={message} />}
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
             <Button type="button" variant="secondary" onClick={() => setQuote(null)} disabled={isSubmitting}>Modifier</Button>
@@ -177,9 +179,9 @@ export function WithdrawalDialog({
         <form onSubmit={handleQuote} className="max-h-[calc(100vh-9rem)] space-y-4 overflow-y-auto pr-1">
           <section className="rounded-md border border-app-border bg-app-surface p-3 text-sm">
             <dl className="grid grid-cols-2 gap-3 text-app-text">
-              <SummaryItem label="Solde disponible" value={formatAmount(wallet.available_balance, wallet.currency)} />
-              <SummaryItem label="Limite minimale" value={formatAmount(wallet.minimum_withdrawal_amount, wallet.currency)} />
-              <SummaryItem label="Limite maximale" value={formatAmount(wallet.max_withdrawable_amount, wallet.currency)} />
+              <SummaryItem label="Solde disponible (USD)" value={formatAmount(wallet.available_balance, "USD")} />
+              <SummaryItem label="Limite minimale (USD)" value={formatAmount(wallet.minimum_withdrawal_amount, "USD")} />
+              <SummaryItem label="Limite maximale (USD)" value={formatAmount(wallet.max_withdrawable_amount, "USD")} />
               <SummaryItem label="Frais" value="Déduits du montant demandé" />
             </dl>
           </section>
@@ -205,13 +207,19 @@ export function WithdrawalDialog({
             </section>
           ) : (
             <>
+              {providersError && (
+                <section className="rounded-md border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200" role="status">
+                  <p>{providersError}</p>
+                  <Button type="button" variant="secondary" onClick={onRetryAccounts} className="mt-3">Réessayer</Button>
+                </section>
+              )}
               <label className="block text-sm font-semibold text-app-text">
-                Montant à retirer ({wallet.currency})
+                Montant à retirer (USD)
                 <input value={amount} onChange={(event) => setAmount(event.target.value)} onBlur={() => setTouched(true)} inputMode="decimal" required min={minAmount} max={maxAmount} step="0.01" placeholder={minAmount.toFixed(2)} className="mt-2 min-h-11 w-full rounded-md border border-app-border bg-app-card px-3 text-sm outline-none transition focus:border-primary-500 focus:ring-4 focus:ring-primary-100" />
                 {touched && !amountValid && <p className="mt-1 text-xs text-red-700">Respectez les limites de retrait affichées.</p>}
               </label>
               <label className="block text-sm font-semibold text-app-text">
-                Pays de réception
+                Pays de réception (identification du compte)
                 <select value={country} onChange={(event) => setCountry(event.target.value)} className="mt-2 min-h-11 w-full rounded-md border border-app-border bg-app-card px-3 text-sm outline-none transition focus:border-primary-500 focus:ring-4 focus:ring-primary-100">
                   {WITHDRAWAL_COUNTRIES.map((option) => <option key={option.iso2} value={option.iso2}>{option.iso2} — {option.label}</option>)}
                 </select>
@@ -363,8 +371,8 @@ function AccountCreationForm({
   );
 }
 
-function WithdrawalSummary({ quote, currency, account, provider }: { quote: ReferralWithdrawalQuote; currency: string; account: UserPaymentAccount | null; provider?: MobileMoneyProvider }) {
-  return <section className="rounded-md border border-app-border bg-app-surface p-4 text-sm"><dl className="grid gap-3 sm:grid-cols-2"><SummaryItem label="Montant débité" value={formatAmount(quote.totalDebited, currency)} /><SummaryItem label="Frais" value={formatAmount(quote.feeAmount, currency)} /><SummaryItem label="Montant net à recevoir" value={formatAmount(quote.netPayout, currency)} /><SummaryItem label="Devise" value={currency} /><SummaryItem label="Opérateur" value={provider?.name || "Mobile Money"} /><SummaryItem label="Numéro Mobile Money" value={account?.accountIdentifierMasked || "—"} /></dl><p className="mt-4 text-xs leading-5 text-app-muted">Les frais sont déduits du montant demandé. Ce récapitulatif provient du devis du backend.</p></section>;
+function WithdrawalSummary({ quote, account, provider }: { quote: ReferralWithdrawalQuote; account: UserPaymentAccount | null; provider?: MobileMoneyProvider }) {
+  return <section className="rounded-md border border-app-border bg-app-surface p-4 text-sm"><dl className="grid gap-3 sm:grid-cols-2"><SummaryItem label="Montant brut débité" value={formatAmount(quote.totalDebited, quote.walletCurrency)} /><SummaryItem label="Frais de retrait" value={formatAmount(quote.feeAmount, quote.feeCurrency)} /><SummaryItem label="Montant net envoyé" value={formatAmount(quote.netPayout, quote.payoutCurrency)} /><SummaryItem label="Devise de réception" value={quote.payoutCurrency} /><SummaryItem label="Opérateur" value={provider?.name || "Mobile Money"} /><SummaryItem label="Numéro Mobile Money" value={account?.accountIdentifierMasked || "—"} /></dl><p className="mt-4 text-xs leading-5 text-app-muted">Les frais sont déduits du montant demandé. Ce récapitulatif provient du devis du backend.</p>{!quote.conversionAvailable && <p className="mt-2 text-xs leading-5 text-app-muted">La conversion en monnaie locale n&apos;est pas proposée : aucun taux fournisseur vérifiable n&apos;est disponible.</p>}</section>;
 }
 
 function SummaryItem({ label, value }: { label: string; value: string }) {

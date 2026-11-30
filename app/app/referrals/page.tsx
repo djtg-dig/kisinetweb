@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MainLayout } from "@/components/layout/main-layout";
 import { ApiAuthError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -28,8 +28,7 @@ import {
 import {
   confirmReferralWithdrawalQuote,
   createUserPaymentAccount,
-  getMobileMoneyProviders,
-  getUserPaymentAccounts,
+  getWithdrawalAccountOptions,
   type MobileMoneyProvider,
   type UserPaymentAccount,
 } from "@/lib/api/user-payment-accounts";
@@ -66,6 +65,7 @@ export default function ReferralsPage() {
   const [mobileMoneyProviders, setMobileMoneyProviders] = useState<MobileMoneyProvider[]>([]);
   const [paymentAccountsState, setPaymentAccountsState] = useState<PaymentAccountsState>("loading");
   const [paymentAccountsError, setPaymentAccountsError] = useState("");
+  const [paymentProvidersError, setPaymentProvidersError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isWithdrawalModalOpen, setIsWithdrawalModalOpen] = useState(false);
   // `lastWithdrawalRef` stocke la référence du dernier retrait créé
@@ -74,6 +74,8 @@ export default function ReferralsPage() {
   // `lastWithdrawalStatus` permet d'adapter le message ("Traitement en
   // cours" si PROCESSING, etc.).
   const [lastWithdrawalStatus, setLastWithdrawalStatus] = useState<string | null>(null);
+  const paymentAccountsRequestId = useRef(0);
+  const mobileMoneyProvidersRef = useRef<MobileMoneyProvider[]>([]);
 
   function applyReferralDashboard({
     overview,
@@ -88,18 +90,20 @@ export default function ReferralsPage() {
     setPageState("ready");
   }
 
-  async function reloadPaymentAccounts() {
+  const reloadPaymentAccounts = useCallback(async () => {
+    const requestId = ++paymentAccountsRequestId.current;
     setPaymentAccountsState("loading");
     setPaymentAccountsError("");
     try {
-      const [accounts, providers] = await Promise.all([
-        getUserPaymentAccounts(),
-        getMobileMoneyProviders(),
-      ]);
-      setPaymentAccounts(accounts);
-      setMobileMoneyProviders(providers);
+      const result = await getWithdrawalAccountOptions(mobileMoneyProvidersRef.current);
+      if (requestId !== paymentAccountsRequestId.current) return;
+      setPaymentAccounts(result.accounts);
+      setMobileMoneyProviders(result.providers);
+      mobileMoneyProvidersRef.current = result.providers;
+      setPaymentProvidersError(result.providersError);
       setPaymentAccountsState("ready");
     } catch (error) {
+      if (requestId !== paymentAccountsRequestId.current) return;
       setPaymentAccountsState("error");
       setPaymentAccountsError(
         error instanceof Error
@@ -107,7 +111,7 @@ export default function ReferralsPage() {
           : "Impossible de charger les comptes Mobile Money.",
       );
     }
-  }
+  }, []);
 
   async function reloadReferralDashboard() {
     setPageState("loading");
@@ -158,10 +162,10 @@ export default function ReferralsPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [reloadPaymentAccounts]);
 
   const activeWallet = useMemo(
-    () => wallets[0] || null,
+    () => wallets.find((wallet) => wallet.currency === "USD") || null,
     [wallets],
   );
 
@@ -218,12 +222,11 @@ export default function ReferralsPage() {
     // Une création réussie ne doit pas être annulée par une indisponibilité
     // ponctuelle lors du rafraîchissement. Le compte retourné reste utilisable.
     try {
-      const [accounts, providers] = await Promise.all([
-        getUserPaymentAccounts(),
-        getMobileMoneyProviders(),
-      ]);
-      setPaymentAccounts(accounts);
-      setMobileMoneyProviders(providers);
+      const result = await getWithdrawalAccountOptions(mobileMoneyProvidersRef.current);
+      setPaymentAccounts(result.accounts);
+      setMobileMoneyProviders(result.providers);
+      mobileMoneyProvidersRef.current = result.providers;
+      setPaymentProvidersError(result.providersError);
     } catch {
       // Le formulaire conserve le compte retourné et la session Carri Account.
     }
@@ -380,6 +383,7 @@ export default function ReferralsPage() {
           providers={mobileMoneyProviders}
           accountsState={paymentAccountsState}
           accountsError={paymentAccountsError}
+          providersError={paymentProvidersError}
           onRetryAccounts={() => void reloadPaymentAccounts()}
           onCreateAccount={handleCreatePaymentAccount}
           isSubmitting={isSubmitting}

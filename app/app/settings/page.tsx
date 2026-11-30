@@ -14,8 +14,7 @@ import {
 } from "@/lib/api";
 import {
   createUserPaymentAccount,
-  getMobileMoneyProviders,
-  getUserPaymentAccounts,
+  getWithdrawalAccountOptions,
   setDefaultUserPaymentAccount,
   updateUserPaymentAccount,
   type MobileMoneyProvider,
@@ -38,12 +37,28 @@ export default function AccountSettingsPage() {
   const [pharmacyLoadMessage, setPharmacyLoadMessage] = useState("");
   const [paymentAccounts, setPaymentAccounts] = useState<UserPaymentAccount[]>([]);
   const [mobileMoneyProviders, setMobileMoneyProviders] = useState<MobileMoneyProvider[]>([]);
+  const [paymentAccountsMessage, setPaymentAccountsMessage] = useState("");
   const {
     authenticated,
     error: sessionError,
     loading: sessionLoading,
     refreshSession,
   } = useSession();
+
+  async function reloadPaymentAccounts() {
+    try {
+      const result = await getWithdrawalAccountOptions(mobileMoneyProviders);
+      setPaymentAccounts(result.accounts);
+      setMobileMoneyProviders(result.providers);
+      setPaymentAccountsMessage(result.providersError);
+    } catch (error) {
+      setPaymentAccountsMessage(
+        error instanceof Error
+          ? error.message
+          : "Les comptes de retrait sont temporairement indisponibles.",
+      );
+    }
+  }
 
   useEffect(() => {
     async function loadSettingsContext() {
@@ -67,17 +82,30 @@ export default function AccountSettingsPage() {
 
       try {
         await getAccountSession();
-        const [pharmacies, accounts, providers] = await Promise.all([
+        const [pharmaciesResult, accountsResult] = await Promise.allSettled([
           getUserPharmacies(),
-          getUserPaymentAccounts(),
-          getMobileMoneyProviders(),
+          getWithdrawalAccountOptions(),
         ]);
-        setPharmacyCount(pharmacies.length);
-        setPaymentAccounts(accounts);
-        setMobileMoneyProviders(providers);
-        setActivePharmacy(
-          pharmacies.find((pharmacy) => pharmacy.id === storedPharmacyId) || null,
-        );
+        if (pharmaciesResult.status === "fulfilled") {
+          const pharmacies = pharmaciesResult.value;
+          setPharmacyCount(pharmacies.length);
+          setActivePharmacy(
+            pharmacies.find((pharmacy) => pharmacy.id === storedPharmacyId) || null,
+          );
+        } else {
+          setPharmacyLoadMessage("Les informations de pharmacie ne sont pas disponibles pour le moment.");
+        }
+        if (accountsResult.status === "fulfilled") {
+          setPaymentAccounts(accountsResult.value.accounts);
+          setMobileMoneyProviders(accountsResult.value.providers);
+          setPaymentAccountsMessage(accountsResult.value.providersError);
+        } else {
+          setPaymentAccountsMessage(
+            accountsResult.reason instanceof Error
+              ? accountsResult.reason.message
+              : "Les comptes de retrait sont temporairement indisponibles.",
+          );
+        }
         setState("ready");
       } catch (error) {
         if (error instanceof ApiAuthError) {
@@ -85,9 +113,7 @@ export default function AccountSettingsPage() {
           return;
         }
 
-        setPharmacyLoadMessage(
-          "Les informations de pharmacie ne sont pas disponibles pour le moment.",
-        );
+        setPharmacyLoadMessage("Les informations de pharmacie ne sont pas disponibles pour le moment.");
         setState("ready");
       }
     }
@@ -166,7 +192,7 @@ export default function AccountSettingsPage() {
                 </div>
               </section>
 
-              <PayoutAccountPanel accounts={paymentAccounts} providers={mobileMoneyProviders} onAccountsChange={setPaymentAccounts} />
+              <PayoutAccountPanel accounts={paymentAccounts} providers={mobileMoneyProviders} loadMessage={paymentAccountsMessage} onRetry={() => void reloadPaymentAccounts()} onAccountsChange={setPaymentAccounts} />
             </section>
 
             <aside className="space-y-6">
@@ -224,10 +250,14 @@ export default function AccountSettingsPage() {
 function PayoutAccountPanel({
   accounts,
   providers,
+  loadMessage,
+  onRetry,
   onAccountsChange,
 }: {
   accounts: UserPaymentAccount[];
   providers: MobileMoneyProvider[];
+  loadMessage: string;
+  onRetry: () => void;
   onAccountsChange: (accounts: UserPaymentAccount[]) => void;
 }) {
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -305,6 +335,8 @@ function PayoutAccountPanel({
         Enregistrez les comptes Mobile Money qui pourront recevoir vos commissions.
         Le pays et la devise sont confirmés lors de chaque demande de retrait.
       </p>
+
+      {loadMessage && <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200"><p>{loadMessage}</p><Button type="button" variant="secondary" onClick={onRetry} className="mt-3">Réessayer</Button></div>}
 
       <div className="mt-5 space-y-3">
         {accounts.length ? accounts.map((account) => {
