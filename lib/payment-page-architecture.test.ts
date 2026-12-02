@@ -6,10 +6,11 @@ import test from "node:test";
 const source = (...segments: string[]) =>
   readFileSync(join(process.cwd(), ...segments), "utf8");
 
-test("les abonnements et les licences redirigent vers la page PayIn générique", () => {
+test("les abonnements, licences et crédits redirigent vers la page PayIn générique", () => {
   const subscriptionPage = source("app", "tarifs", "[name]", "page-client.tsx");
   const licensePage = source("app", "app", "compte", "licence", "page.tsx");
   const createPharmacyPage = source("app", "app", "pharmacies", "create", "page.tsx");
+  const creditsPage = source("app", "app", "compte", "credits-ia", "page.tsx");
 
   assert.match(subscriptionPage, /createSubscriptionPaymentOrder/);
   assert.match(licensePage, /createLicensePaymentOrder/);
@@ -19,6 +20,9 @@ test("les abonnements et les licences redirigent vers la page PayIn générique"
   );
   assert.match(subscriptionPage, /\/paiement\//);
   assert.match(licensePage, /\/paiement\//);
+  assert.match(creditsPage, /createCreditPaymentOrder/);
+  assert.match(creditsPage, /\/paiement\//);
+  assert.doesNotMatch(creditsPage, /createCreditPurchase/);
   assert.doesNotMatch(createPharmacyPage, /createOPTGatewayUserLicensePurchase|getSafeOPTGatewayCheckoutUrl/);
 });
 
@@ -80,7 +84,7 @@ test("les écrans client d'achat ne présentent pas les agrégateurs techniques"
   const providerSelector = source("components", "pricing", "pay-in-provider-selector.tsx");
 
   assert.doesNotMatch(creditsPage, /Payer avec OPTGateway|Continuer vers OPTGateway|initiation pawaPay/);
-  assert.match(creditsPage, /Orange Money/);
+  assert.doesNotMatch(creditsPage, /OPTGateway|pawaPay|PAWAPAY/);
   assert.doesNotMatch(pharmacyPage, /sécurisé par OPTGateway/);
   assert.doesNotMatch(providerSelector, /MaishaPay Sandbox|OPTGateway reste|Moyen de paiement MaishaPay/);
   assert.match(providerSelector, /Mode de paiement/);

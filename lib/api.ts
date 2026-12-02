@@ -1372,6 +1372,10 @@ export async function createLicensePaymentOrder(planCode: string, idempotencyKey
   return normalizePaymentOrder(await postJson<UnknownRecord>("/api/paiements/payment-orders/licenses/", "Impossible de créer la commande de paiement.", { plan_code: planCode, idempotency_key: idempotencyKey }));
 }
 
+export async function createCreditPaymentOrder(input: { pharmacyReference: string; packId: number; idempotencyKey: string }): Promise<PaymentOrder> {
+  return normalizePaymentOrder(await postJson<UnknownRecord>("/api/paiements/payment-orders/credits/", "Impossible de créer la commande de paiement.", { pharmacy_reference: input.pharmacyReference, pack_id: input.packId, idempotency_key: input.idempotencyKey }));
+}
+
 export async function getPaymentOrder(reference: string): Promise<PaymentOrder> {
   return normalizePaymentOrder(await fetchApiJson<UnknownRecord>("/api/paiements/payment-orders/" + encodeURIComponent(reference) + "/", "Impossible de charger le paiement."));
 }
