@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
 import { PublicLayout } from "@/components/layout/public-layout";
+import { getReferralGuideConditions } from "@/lib/referral-guide-conditions";
+import { getPublicReferralConfigServer } from "@/lib/server/public-referral-config";
 import { defaultOpenGraph, defaultTwitter } from "@/lib/server/metadata-og";
 
 const title = "Guide : créer un compte Carri Business";
 const description =
   "Découvrez comment créer un compte Carri Business pour vous connecter à Kisinet et commencer à gérer votre pharmacie.";
 const url = "https://kisinet.com/guide";
+
+// Les conditions de parrainage viennent de Django et ne doivent jamais être
+// figées pendant le build de cette page publique.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title,
@@ -108,7 +114,11 @@ const steps = [
   },
 ];
 
-export default function GuidePage() {
+export default async function GuidePage() {
+  const referralConditions = getReferralGuideConditions(
+    await getPublicReferralConfigServer(),
+  );
+
   return (
     <PublicLayout>
       <main>
@@ -139,6 +149,59 @@ export default function GuidePage() {
                 </li>
               ))}
             </ol>
+
+            <section
+              aria-labelledby="referral-conditions-title"
+              className="mt-8 rounded-xl border border-primary-200 bg-primary-50 p-5 sm:p-6"
+            >
+              <h2 id="referral-conditions-title" className="text-lg font-bold text-app-text">
+                Conditions de rémunération du parrainage
+              </h2>
+
+              {referralConditions.kind === "unlimited" ||
+              referralConditions.kind === "limited" ? (
+                <div className="mt-4 space-y-4 text-sm leading-6 text-app-muted sm:text-base">
+                  <dl className="grid gap-3 sm:grid-cols-3">
+                    <div className="rounded-lg border border-primary-100 bg-app-card p-3">
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-app-muted">
+                        Commission de parrainage
+                      </dt>
+                      <dd className="mt-1 text-xl font-bold text-primary-700">
+                        {referralConditions.commissionRate} %
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-primary-100 bg-app-card p-3">
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-app-muted">
+                        Nombre de paiements rémunérés
+                      </dt>
+                      <dd className="mt-1 font-semibold text-app-text">
+                        {referralConditions.paymentLabel}
+                      </dd>
+                    </div>
+                    <div className="rounded-lg border border-primary-100 bg-app-card p-3">
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-app-muted">
+                        {referralConditions.kind === "unlimited"
+                          ? "Durée de rémunération"
+                          : "Équivalent en abonnement mensuel"}
+                      </dt>
+                      <dd className="mt-1 font-semibold text-app-text">
+                        {referralConditions.durationLabel}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p>{referralConditions.explanation}</p>
+                  {referralConditions.kind === "limited" ? (
+                    <p className="rounded-lg border border-primary-100 bg-app-card p-3 text-app-muted">
+                      {referralConditions.clarification}
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-3 text-sm leading-6 text-app-muted sm:text-base">
+                  {referralConditions.message}
+                </p>
+              )}
+            </section>
 
             <aside className="mt-8 rounded-xl border border-accent-200 bg-accent-50 p-5 sm:p-6">
               <h2 className="text-lg font-bold text-app-text">Besoin d&apos;aide ?</h2>
