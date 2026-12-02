@@ -8,8 +8,7 @@ import { LoadingBubble } from "@/components/ui/loading-bubble";
 import { ToastMessage } from "@/components/ui/toast";
 import {
   createPharmacy,
-  createOPTGatewayUserLicensePurchase,
-  getSafeOPTGatewayCheckoutUrl,
+  createLicensePaymentOrder,
   getMyUserLicense,
   getUserLicensePlans,
   getCitiesOrProvinces,
@@ -439,8 +438,8 @@ export default function CreatePharmacyPage() {
               setLicensePurchaseLoading(true);
               setLicensePurchaseError("");
               try {
-                const purchase = await createOPTGatewayUserLicensePurchase(planCode, "license-" + crypto.randomUUID());
-                window.location.assign(getSafeOPTGatewayCheckoutUrl(purchase.checkoutUrl));
+                const order = await createLicensePaymentOrder(planCode, "license-" + crypto.randomUUID());
+                window.location.assign("/paiement/" + encodeURIComponent(order.reference));
               } catch (error) {
                 setLicensePurchaseError(error instanceof Error ? error.message : "Impossible de démarrer le paiement.");
               } finally {
@@ -757,11 +756,11 @@ export default function CreatePharmacyPage() {
           setLicensePurchaseLoading(true);
           setLicensePurchaseError("");
           try {
-            const purchase = await createOPTGatewayUserLicensePurchase(
+            const order = await createLicensePaymentOrder(
               planCode,
               "license-" + crypto.randomUUID(),
             );
-            window.location.assign(getSafeOPTGatewayCheckoutUrl(purchase.checkoutUrl));
+            window.location.assign("/paiement/" + encodeURIComponent(order.reference));
           } catch (error) {
             setLicensePurchaseError(error instanceof Error ? error.message : "Impossible de démarrer le paiement.");
           } finally {

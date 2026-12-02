@@ -9,11 +9,17 @@ const source = (...segments: string[]) =>
 test("les abonnements et les licences redirigent vers la page PayIn générique", () => {
   const subscriptionPage = source("app", "tarifs", "[name]", "page-client.tsx");
   const licensePage = source("app", "app", "compte", "licence", "page.tsx");
+  const createPharmacyPage = source("app", "app", "pharmacies", "create", "page.tsx");
 
   assert.match(subscriptionPage, /createSubscriptionPaymentOrder/);
   assert.match(licensePage, /createLicensePaymentOrder/);
+  assert.equal(
+    (createPharmacyPage.match(/onPurchase=\{async \(planCode\) => \{[\s\S]*?const order = await createLicensePaymentOrder\(\s*planCode,\s*"license-" \+ crypto\.randomUUID\(\),?\s*\);[\s\S]*?window\.location\.assign\("\/paiement\/" \+ encodeURIComponent\(order\.reference\)\);[\s\S]*?\}\}/g) || []).length,
+    2,
+  );
   assert.match(subscriptionPage, /\/paiement\//);
   assert.match(licensePage, /\/paiement\//);
+  assert.doesNotMatch(createPharmacyPage, /createOPTGatewayUserLicensePurchase|getSafeOPTGatewayCheckoutUrl/);
 });
 
 test("le formulaire PayIn n'existe que dans la route dynamique partagée", () => {

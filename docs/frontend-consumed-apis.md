@@ -1573,11 +1573,25 @@ Le journal personnel expose les types backend `MONTHLY_ALLOCATION`, `PURCHASE`,
 le frontend déduit son signe du type. Une allocation `INCLUDED` est présentée
 comme une attribution historique, jamais comme un achat.
 
-Les endpoints de licences utilisateur existent côté backend (`GET
-/api/paiements/user-license-plans/`, `POST /api/paiements/user-license-purchases/`
-et `GET /api/paiements/user-license-purchases/{reference}/`) mais aucune
-interface de licence n'est encore présente dans ce frontend. Ils ne sont donc
-pas appelés et aucun parcours fictif n'est affiché.
+### Licences utilisateur
+
+Les pages `/app/compte/licence` et `/app/pharmacies/create` chargent les plans
+avec `GET /api/paiements/user-license-plans/`. La page de création affiche les
+mêmes plans dans ses deux modales lorsque la limite de pharmacies est atteinte.
+
+L'achat de licence crée toujours une commande générique avec
+`POST /api/paiements/payment-orders/licenses/`, avec `plan_code` et une clé
+`idempotency_key`. Le frontend ne transmet jamais `provider_code` et ne choisit
+pas de prestataire : le backend applique ses règles de routage et conserve le
+prestataire d'une transaction existante. Après la création de la commande, les
+deux parcours redirigent vers `/paiement/{reference}`, où l'initiation et le
+suivi du paiement sont communs.
+
+L'historique des achats existants continue de lire
+`GET /api/paiements/user-license-purchases/`. L'ancien endpoint
+`POST /api/paiements/user-license-purchases/` reste disponible pour les
+intégrations historiques, mais les nouveaux achats de l'interface ne l'appellent
+pas.
 
 ## Crédits IA (scan d'ordonnance)
 
