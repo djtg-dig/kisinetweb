@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  formatReferralCommissionRate,
   getReferralGuideConditions,
   REFERRAL_CONDITIONS_UNAVAILABLE_MESSAGE,
 } from "@/lib/referral-guide-conditions";
@@ -15,11 +16,17 @@ describe("conditions de parrainage du Guide", () => {
 
     assert.equal(conditions.kind, "unlimited");
     if (conditions.kind !== "unlimited") return;
-    assert.equal(conditions.commissionRate, "5.00");
+    assert.equal(conditions.commissionRate, "5");
     assert.equal(conditions.paymentLabel, "Illimité");
     assert.equal(conditions.durationLabel, "Sans limite prédéfinie");
     assert.match(conditions.explanation, /chaque paiement d'abonnement validé/);
     assert.match(conditions.explanation, /sans limitation du nombre de paiements/);
+  });
+
+  test("retire uniquement les décimales non significatives du taux affiché", () => {
+    assert.equal(formatReferralCommissionRate("5.00"), "5");
+    assert.equal(formatReferralCommissionRate("5.50"), "5.5");
+    assert.equal(formatReferralCommissionRate("0.25"), "0.25");
   });
 
   test("présente les limites 1, 3, 6 et 12 en paiements et mois", () => {

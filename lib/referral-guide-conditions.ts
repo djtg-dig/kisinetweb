@@ -30,6 +30,16 @@ export const REFERRAL_CONDITIONS_UNAVAILABLE_MESSAGE =
 const REFERRAL_CONDITIONS_DISABLED_MESSAGE =
   "Aucune nouvelle commission de parrainage n’est actuellement générée.";
 
+/** Affiche un pourcentage sans zéros décimaux qui n'apportent aucune information. */
+export function formatReferralCommissionRate(rate: string): string {
+  const numericRate = Number(rate);
+  if (!Number.isFinite(numericRate)) {
+    return rate;
+  }
+
+  return numericRate.toString();
+}
+
 export function getReferralGuideConditions(
   config: PublicReferralConfig | null,
 ): ReferralGuideConditions {
@@ -47,7 +57,7 @@ export function getReferralGuideConditions(
   if (config.subscriptionCommissionLimit === null) {
     return {
       kind: "unlimited",
-      commissionRate: config.commissionRate,
+      commissionRate: formatReferralCommissionRate(config.commissionRate),
       paymentLabel: "Illimité",
       durationLabel: "Sans limite prédéfinie",
       explanation:
@@ -66,7 +76,7 @@ export function getReferralGuideConditions(
 
   return {
     kind: "limited",
-    commissionRate: config.commissionRate,
+    commissionRate: formatReferralCommissionRate(config.commissionRate),
     paymentLabel,
     durationLabel: monthLabel,
     explanation:

@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { PublicLayout } from "@/components/layout/public-layout";
+import {
+  getReferralDurationIllustrations,
+  getReferralRevenueProjection,
+} from "@/lib/referral-guide-content";
 import { getReferralGuideConditions } from "@/lib/referral-guide-conditions";
 import { getPublicReferralConfigServer } from "@/lib/server/public-referral-config";
+import { getPublicPricingPlansServerUncached } from "@/lib/server/public-pricing-plans";
 import { defaultOpenGraph, defaultTwitter } from "@/lib/server/metadata-og";
 
 const title = "Guide : créer un compte Carri Business";
@@ -115,8 +121,15 @@ const steps = [
 ];
 
 export default async function GuidePage() {
-  const referralConditions = getReferralGuideConditions(
-    await getPublicReferralConfigServer(),
+  const [referralConfig, pricingPlans] = await Promise.all([
+    getPublicReferralConfigServer(),
+    getPublicPricingPlansServerUncached().catch(() => []),
+  ]);
+  const referralConditions = getReferralGuideConditions(referralConfig);
+  const durationIllustrations = getReferralDurationIllustrations(referralConditions);
+  const revenueProjection = getReferralRevenueProjection(
+    referralConditions,
+    pricingPlans,
   );
 
   return (
@@ -149,6 +162,53 @@ export default async function GuidePage() {
                 </li>
               ))}
             </ol>
+
+            <section aria-labelledby="referral-guide-title" className="mt-12">
+              <span className="inline-flex rounded-full bg-primary-100 px-3 py-1 text-sm font-semibold text-primary-700 ring-1 ring-primary-200">
+                Programme de parrainage
+              </span>
+              <h2 id="referral-guide-title" className="mt-4 text-2xl font-bold text-app-text sm:text-3xl">
+                Guide du programme de parrainage Kisinet
+              </h2>
+              <p className="mt-3 text-base leading-7 text-app-muted">
+                Recommandez Kisinet aux propriétaires de pharmacies. Lorsqu&apos;une pharmacie que vous avez parrainée effectue un paiement d&apos;abonnement éligible et confirmé, une commission peut être générée dans votre espace de parrainage.
+              </p>
+
+              <ol className="mt-7 space-y-5">
+                <GuideStep number={1} title="Devenir parrain">
+                  <p>
+                    Créez d&apos;abord votre compte Carri Business, puis connectez-vous à Kisinet. Aucune règle actuelle ne demande d&apos;acheter une licence ni de posséder une pharmacie pour participer au parrainage.
+                  </p>
+                  <p className="mt-3">
+                    Dans <a href="/app/compte" className="font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4 hover:text-primary-600">Mon compte</a>, relevez votre <strong>Référence</strong>. C&apos;est le code public qui commence par <code>US</code> et que vous pouvez communiquer à un propriétaire de pharmacie. Kisinet ne propose pas actuellement de lien de parrainage généré : utilisez cette référence.
+                  </p>
+                  <p className="mt-3">
+                    Depuis Mon compte, le bouton <strong>Voir les détails du parrainage</strong> ouvre votre espace <a href="/app/referrals" className="font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4 hover:text-primary-600">Parrainage</a>.
+                  </p>
+                </GuideStep>
+
+                <GuideStep number={2} title="Parrainer une pharmacie">
+                  <p>
+                    Partagez votre référence publique avec le propriétaire avant qu&apos;il crée sa pharmacie. Il se connecte ensuite à Kisinet, ouvre <strong>Créer une pharmacie</strong> et renseigne votre code dans le champ <strong>Code de parrainage (facultatif)</strong>.
+                  </p>
+                  <p className="mt-3">
+                    La référence est enregistrée au moment de la création de la pharmacie : Kisinet établit alors la relation entre votre compte et cette pharmacie. Le code ne doit donc pas être remplacé par un mot de passe, une adresse e-mail ou une référence de pharmacie.
+                  </p>
+                  <p className="mt-3">
+                    Vous pourrez vérifier la relation dans <a href="/app/referrals" className="font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4 hover:text-primary-600">Parrainage</a>, puis dans la liste <strong>Pharmacies parrainées</strong> et son bouton <strong>Voir tout</strong>.
+                  </p>
+                </GuideStep>
+
+                <GuideStep number={3} title="Comprendre quand une commission est générée">
+                  <p>
+                    La création de la pharmacie et sa période d&apos;essai gratuite ne créent pas à elles seules de commission. Une commission est prise en compte lorsqu&apos;un paiement d&apos;abonnement éligible de cette pharmacie est confirmé.
+                  </p>
+                  <p className="mt-3">
+                    Les revenus dépendent donc des paiements réellement effectués et confirmés par les pharmacies parrainées ; ils ne sont ni automatiques ni garantis.
+                  </p>
+                </GuideStep>
+              </ol>
+            </section>
 
             <section
               aria-labelledby="referral-conditions-title"
@@ -203,6 +263,92 @@ export default async function GuidePage() {
               )}
             </section>
 
+            {revenueProjection ? (
+              <section aria-labelledby="referral-examples-title" className="mt-8 rounded-xl border border-app-border bg-app-card p-5 shadow-sm sm:p-6">
+                <h2 id="referral-examples-title" className="text-lg font-bold text-app-text">
+                  Exemples concrets de rémunération
+                </h2>
+                <p className="mt-3 text-sm leading-6 text-app-muted sm:text-base">
+                  Ces illustrations utilisent le tarif mensuel actuellement affiché pour le plan <strong>{revenueProjection.planName}</strong> ({revenueProjection.monthlyPrice}). Elles supposent des paiements mensuels éligibles et réguliers ; elles ne constituent pas une promesse de revenu.
+                </p>
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm sm:text-base">
+                    <thead className="border-b border-app-border text-xs font-semibold uppercase tracking-wide text-app-muted">
+                      <tr>
+                        <th className="px-3 py-3">Pharmacies parrainées</th>
+                        <th className="px-3 py-3">Commission mensuelle illustrative</th>
+                        <th className="px-3 py-3">Commission cumulée {revenueProjection.cumulativeLabel}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-app-border">
+                      {revenueProjection.examples.map((example) => (
+                        <tr key={example.referredPharmacies}>
+                          <td className="px-3 py-3 font-semibold text-app-text">{example.referredPharmacies}</td>
+                          <td className="px-3 py-3 text-app-muted">{example.monthlyCommission}</td>
+                          <td className="px-3 py-3 text-app-muted">{example.cumulativeCommission}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            ) : null}
+
+            <section aria-labelledby="referral-duration-title" className="mt-8 rounded-xl border border-app-border bg-app-card p-5 shadow-sm sm:p-6">
+              <h2 id="referral-duration-title" className="text-lg font-bold text-app-text">
+                Combien de temps peut-on recevoir des commissions ?
+              </h2>
+              {referralConditions.kind === "unlimited" ? (
+                <p className="mt-3 text-sm leading-6 text-app-muted sm:text-base">
+                  Il n&apos;y a pas de limite prédéfinie de paiements : les commissions peuvent continuer à être générées sur les paiements éligibles tant que le parrainage reste actif et que les conditions du programme sont respectées.
+                </p>
+              ) : durationIllustrations ? (
+                <>
+                  <p className="mt-3 text-sm leading-6 text-app-muted sm:text-base">
+                    La limite porte sur le nombre de paiements, et non directement sur des mois calendaires. Les équivalences suivantes illustrent ce qui se produirait avec des paiements réguliers ; elles ne garantissent pas une durée.
+                  </p>
+                  <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {durationIllustrations.map((illustration) => (
+                      <div key={illustration.paymentFrequency} className="rounded-lg border border-app-border bg-app-surface p-3">
+                        <dt className="text-sm font-semibold text-app-text">{illustration.paymentFrequency}</dt>
+                        <dd className="mt-1 text-sm text-app-muted">Équivalent illustratif : {illustration.equivalentDuration}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </>
+              ) : (
+                <p className="mt-3 text-sm leading-6 text-app-muted sm:text-base">
+                  Les conditions de rémunération doivent être disponibles pour afficher les équivalences de durée.
+                </p>
+              )}
+            </section>
+
+            <section aria-labelledby="referral-follow-title" className="mt-8 rounded-xl border border-app-border bg-app-card p-5 shadow-sm sm:p-6">
+              <h2 id="referral-follow-title" className="text-lg font-bold text-app-text">
+                Suivre et retirer ses commissions
+              </h2>
+              <div className="mt-4 space-y-4 text-sm leading-6 text-app-muted sm:text-base">
+                <p>
+                  Dans <a href="/app/referrals" className="font-semibold text-primary-700 underline decoration-primary-300 underline-offset-4 hover:text-primary-600">Parrainage</a>, consultez les pharmacies parrainées, les commissions récentes, le solde disponible et l&apos;historique de vos retraits. Le portefeuille apparaît lorsqu&apos;il existe des commissions dans une devise.
+                </p>
+                <p>
+                  Pour demander un retrait, ouvrez <strong>Retirer mes commissions</strong>, ajoutez ou sélectionnez votre compte Mobile Money, renseignez le montant, vérifiez le récapitulatif puis confirmez la demande. Son statut reste consultable dans la liste <strong>Retraits</strong>. Aucun délai de traitement n&apos;est garanti.
+                </p>
+              </div>
+            </section>
+
+            <section aria-labelledby="referral-practices-title" className="mt-8 rounded-xl border border-app-border bg-app-surface p-5 sm:p-6">
+              <h2 id="referral-practices-title" className="text-lg font-bold text-app-text">
+                Bonnes pratiques pour les parrains
+              </h2>
+              <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-app-muted marker:text-primary-600 sm:text-base">
+                <li>Présentez Kisinet avec exactitude aux propriétaires de pharmacies et expliquez ses avantages réels.</li>
+                <li>Accompagnez-les pendant l&apos;inscription et la création de leur pharmacie, sans compléter le formulaire à leur place.</li>
+                <li>Encouragez une utilisation régulière de la plateforme, sans promettre de revenus ou de résultats.</li>
+                <li>Ne demandez jamais le mot de passe, les codes de connexion ou les informations de paiement d&apos;un utilisateur.</li>
+              </ul>
+            </section>
+
             <aside className="mt-8 rounded-xl border border-accent-200 bg-accent-50 p-5 sm:p-6">
               <h2 className="text-lg font-bold text-app-text">Besoin d&apos;aide ?</h2>
               <p className="mt-2 text-sm leading-6 text-app-muted sm:text-base">
@@ -223,5 +369,29 @@ export default async function GuidePage() {
         </section>
       </main>
     </PublicLayout>
+  );
+}
+
+function GuideStep({
+  number,
+  title,
+  children,
+}: {
+  number: number;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <li className="rounded-xl border border-app-border bg-app-card p-5 shadow-sm sm:p-6">
+      <div className="flex gap-4">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-600 text-sm font-bold text-white">
+          {number}
+        </span>
+        <div className="min-w-0 text-sm leading-6 text-app-muted sm:text-base">
+          <h3 className="text-lg font-bold text-app-text">{title}</h3>
+          <div className="mt-3">{children}</div>
+        </div>
+      </div>
+    </li>
   );
 }

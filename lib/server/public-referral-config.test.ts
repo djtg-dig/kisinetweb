@@ -85,7 +85,12 @@ describe("page Guide", () => {
 
     assert.match(source, /export const dynamic = "force-dynamic"/);
     assert.match(source, /getPublicReferralConfigServer/);
+    assert.match(source, /getPublicPricingPlansServerUncached/);
     assert.match(source, /Conditions de rémunération du parrainage/);
+    assert.match(source, /Guide du programme de parrainage Kisinet/);
+    assert.match(source, /Code de parrainage \(facultatif\)/);
+    assert.match(source, /Exemples concrets de rémunération/);
+    assert.match(source, /Suivre et retirer ses commissions/);
     assert.match(source, /Comment créer un compte Carri Business/);
     assert.match(source, /https:\/\/compte\.carribusiness\.com/);
     assert.match(source, /Commencer à utiliser Kisinet/);
