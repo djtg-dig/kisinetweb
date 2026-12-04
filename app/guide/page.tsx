@@ -174,6 +174,9 @@ export default async function GuidePage() {
                 Recommandez Kisinet aux propriétaires de pharmacies. Lorsqu&apos;une pharmacie que vous avez parrainée effectue un paiement d&apos;abonnement éligible et confirmé, une commission peut être générée dans votre espace de parrainage.
               </p>
 
+              <h3 className="mt-7 text-xl font-bold text-app-text">
+                Comment parrainer une pharmacie ?
+              </h3>
               <ol className="mt-7 space-y-5">
                 <GuideStep number={1} title="Devenir parrain">
                   <p>
@@ -208,6 +211,69 @@ export default async function GuidePage() {
                   </p>
                 </GuideStep>
               </ol>
+
+              <section aria-labelledby="referrer-registration-title" className="mt-10">
+                <h3 id="referrer-registration-title" className="text-xl font-bold text-app-text">
+                  Comment enregistrer votre parrain lors de la création d&apos;une pharmacie ?
+                </h3>
+                <p className="mt-3 text-sm leading-6 text-app-muted sm:text-base">
+                  Cette procédure s&apos;adresse au propriétaire de la pharmacie filleule. Elle est distincte de la procédure utilisée par le parrain pour partager sa référence.
+                </p>
+
+                <ol className="mt-7 space-y-5">
+                  <GuideStep number={1} title="Obtenir le code de votre parrain">
+                    <p>
+                      Si une personne vous a recommandé Kisinet, demandez-lui son code de parrainage. Ce code correspond à sa référence utilisateur Kisinet, qui commence par <code>US</code>, par exemple <code>USXXXXXXXX</code>.
+                    </p>
+                    <p className="mt-3">
+                      Votre parrain retrouve cette référence dans la rubrique <strong>Mon compte</strong> de son espace Kisinet.
+                    </p>
+                  </GuideStep>
+
+                  <GuideStep number={2} title="Créer votre compte">
+                    <p>
+                      Si vous ne possédez pas encore de compte Carri Business, créez-en un, puis connectez-vous à Kisinet.
+                    </p>
+                  </GuideStep>
+
+                  <GuideStep number={3} title="Commencer la création de votre pharmacie">
+                    <p>
+                      Accédez à votre espace Kisinet et ouvrez <strong>Créer une pharmacie</strong>. Si votre licence actuelle ne permet pas de créer une pharmacie, choisissez d&apos;abord une licence disponible avant de poursuivre.
+                    </p>
+                  </GuideStep>
+
+                  <GuideStep number={4} title="Renseigner le code de parrainage">
+                    <p>
+                      Dans le formulaire, recherchez le champ <strong>Code de parrainage (facultatif)</strong>, puis saisissez la référence utilisateur que votre parrain vous a communiquée. Vérifiez soigneusement ce code avant de poursuivre.
+                    </p>
+                    <p className="mt-3">
+                      Ce champ est facultatif : si personne ne vous a recommandé Kisinet, vous pouvez le laisser vide.
+                    </p>
+                  </GuideStep>
+
+                  <GuideStep number={5} title="Valider la création de votre pharmacie">
+                    <p>
+                      Complétez les autres informations demandées, puis cliquez sur <strong>Créer la pharmacie</strong>. Lorsque le code est valide et que les conditions de parrainage sont respectées, Kisinet associe votre pharmacie à votre parrain.
+                    </p>
+                  </GuideStep>
+
+                  <GuideStep number={6} title="Souscrire un abonnement">
+                    <p>
+                      Lorsqu&apos;un paiement d&apos;abonnement éligible de votre pharmacie est confirmé, votre parrain peut bénéficier automatiquement d&apos;une commission selon les conditions de rémunération en vigueur. Le pourcentage et le nombre maximal de paiements rémunérés sont ceux de la configuration dynamique affichée dans les conditions ci-dessous.
+                    </p>
+                  </GuideStep>
+                </ol>
+
+                <aside className="mt-8 rounded-xl border border-app-border bg-app-surface p-5 sm:p-6">
+                  <h4 className="text-lg font-bold text-app-text">Précisions importantes</h4>
+                  <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-6 text-app-muted marker:text-primary-600 sm:text-base">
+                    <li>Le code de parrainage est facultatif, mais il doit être renseigné lors de la création initiale de la pharmacie pour associer un parrain.</li>
+                    <li>Après la création, il n&apos;est pas possible d&apos;ajouter, de modifier ou de remplacer le parrain depuis Kisinet.</li>
+                    <li>Le format du code est vérifié avant l&apos;envoi. Si le code ne correspond à aucun utilisateur ou s&apos;il s&apos;agit de votre propre référence, la création est refusée et le message d&apos;erreur est affiché sur le champ concerné.</li>
+                    <li>Le code de parrainage n&apos;ajoute aucun coût supplémentaire à votre pharmacie. Il enregistre uniquement la relation de parrainage ; les commissions éventuelles sont calculées par Kisinet à partir des paiements d&apos;abonnement éligibles confirmés.</li>
+                  </ul>
+                </aside>
+              </section>
             </section>
 
             <section
@@ -388,7 +454,7 @@ function GuideStep({
           {number}
         </span>
         <div className="min-w-0 text-sm leading-6 text-app-muted sm:text-base">
-          <h3 className="text-lg font-bold text-app-text">{title}</h3>
+          <h4 className="text-lg font-bold text-app-text">{title}</h4>
           <div className="mt-3">{children}</div>
         </div>
       </div>
